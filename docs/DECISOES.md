@@ -108,3 +108,12 @@ Pontos em que a especificação deixava margem e a escolha feita:
     cada 30 min. Sem internet a busca e os filtros funcionam no aparelho, e dá para lançar também **novo empréstimo**:
     as parcelas são calculadas no aparelho com o mesmo motor; a análise de crédito e a checagem de saldo da carteira
     acontecem no servidor quando o envio sobe (se recusar, o item fica com erro em "Envios pendentes").
+
+## Cobrança com um toque (pedido de 28/11)
+46. Na ficha do cliente (aba Cobrança) e no empréstimo, cada **modelo pronto** é um botão: um toque abre o WhatsApp do
+    cliente com a mensagem preenchida (nome, valor, vencimento, dias de atraso, valor atualizado, total em aberto, PIX).
+    A parcela usada é a mais atrasada; sem atraso, a próxima a vencer. No empréstimo, só as parcelas dele.
+47. Sete modelos prontos (lembrete, vence hoje, parcela atrasada, pedir retorno, propor acordo, pedir comprovante,
+    agradecer), em tom educado: sem ameaças e sem promessas. O dono edita, cria (até 12) ou restaura os prontos em
+    Configurações > Templates. Cada toque fica no histórico de cobrança e no histórico de WhatsApp do cliente.
+48. Sem internet o toque funciona: a mensagem é montada no aparelho com os dados guardados e o registro sobe depois.

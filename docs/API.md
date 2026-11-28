@@ -243,6 +243,11 @@ Status do documento: `VERIFICADO`, `PENDENTE`, `VENCIDO` (validade passou).
 Automático toda segunda 08:00 (America/Sao_Paulo); se o e-mail estiver ativo, envia em seguida. O token da validação vale 30 minutos e é de uso único.
 Backup na nuvem: todo dia 03:00, se ativo. Falhas (backup, nuvem, rotina das 00:00, WhatsApp das 09:00) viram notificação e e-mail de alerta.
 
+## Cobrança com um toque
+| GET | /messaging/quick-templates | `{ templates: {id,label,text}[], isDefault, pixKey }` |
+| PUT | /messaging/quick-templates | SUPER_ADMIN. `{ templates: [...] }` (até 12) ou `{ templates: null }` para voltar aos prontos |
+| POST | /clients/:id/quick-message | `{ templateId, loanId?, installmentId? }` → `{ text, waLink, phone, template }` (registra cobrança e log) |
+
 ## Notificações
 | GET | /notifications | `{ id, title, message, readAt, createdAt }[]` |
 | POST | /notifications/:id/read | — |

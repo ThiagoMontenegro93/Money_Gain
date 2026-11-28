@@ -12,6 +12,7 @@ import { MessageLogList } from '@/components/MessageLogList';
 import { PromptModal } from '@/components/PromptModal';
 import { Screen } from '@/components/Screen';
 import { useToast } from '@/components/Toast';
+import { QuickWhatsApp } from '@/components/QuickWhatsApp';
 import { Badge, Button, Card, Checkbox, Empty, ErrorState, Input, KV, Loading, Modal, MoneyInput, Notice, ProgressBar, ScoreBadge, Select, StatusChip, Stack, Tabs } from '@/components/ui';
 import { useAsync } from '@/hooks/useAsync';
 import { useLayout } from '@/hooks/useLayout';
@@ -286,6 +287,18 @@ export default function ClientDetailScreen() {
       {/* Ações de cobrança */}
       <Card title="📣 Cobrança" accent={cls === 'PERDA' || cls === 'RUIM' ? colors.danger : colors.orange} style={{ marginBottom: 12 }} testID="collection-card">
         {c.negativadoEm ? <Notice tone="danger" text={`⛔ Cliente marcado para negativação em ${dateTimeBR(c.negativadoEm)}.`} /> : null}
+        <QuickWhatsApp
+          clientId={c.id}
+          clientName={c.fullName}
+          whatsapp={f.whatsapp ?? null}
+          loanIds={c.loans.filter((l) => l.status === 'ATIVO' || l.status === 'PERDA').map((l) => l.id)}
+          onSent={() => {
+            setLogKey((k) => k + 1);
+            void reload();
+          }}
+        />
+        <View style={{ height: 14 }} />
+        <Text style={{ color: colors.textMuted, fontWeight: '700', fontSize: 12, marginBottom: 6 }}>OUTRAS AÇÕES</Text>
         <View style={styles.actionsRow}>
           <Button testID="wa-firm" title="Mensagem firme (WhatsApp)" icon="💬" variant="success" disabled={!f.whatsapp} loading={msgBusy === 'CLIENTE'} onPress={() => void sendCollection('CLIENTE')} />
           <Button testID="wa-guarantor" title="Avisar fiador" icon="🤝" variant="warning" disabled={!f.hasGuarantor || !f.guarantorPhone} loading={msgBusy === 'FIADOR'} onPress={() => void sendCollection('FIADOR')} />

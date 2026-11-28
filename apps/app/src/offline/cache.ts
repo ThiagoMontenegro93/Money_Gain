@@ -19,6 +19,7 @@ const ALLOW: RegExp[] = [
   /^\/wallets$/,
   /^\/notifications$/,
   /^\/messaging\/templates$/,
+  /^\/messaging\/quick-templates$/,
 ];
 /** Segmentos que casariam com /clients/:id ou /loans/:id mas não são dados de tela. */
 const DENY = new Set(['/clients/lookup', '/loans/credit-check']);

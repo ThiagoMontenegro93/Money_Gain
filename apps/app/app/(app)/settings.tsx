@@ -8,6 +8,7 @@ import type { MessageTemplateDTO, WaProvider, WhatsAppConfigBody, WhatsAppConfig
 import { ROLE_LABEL, useAuth } from '@/auth/AuthContext';
 import { BackupPanel } from '@/components/BackupPanel';
 import { OfflineDataCard } from '@/components/OfflineDataCard';
+import { QuickTemplatesEditor } from '@/components/QuickTemplatesEditor';
 import { MessageLogList, MessageStatusBadge } from '@/components/MessageLogList';
 import { describeLongLate, draftFromLongLate, LongLateEditor, longLateFromDraft } from '@/components/LongLateEditor';
 import { Screen } from '@/components/Screen';
@@ -404,6 +405,8 @@ function TemplatesTab() {
   if (!data?.length) return <Empty text="Nenhum template" icon="📝" />;
   return (
     <>
+      <QuickTemplatesEditor editable={editable} />
+      <Text style={{ color: colors.text, fontWeight: '900', fontSize: 16, marginBottom: 8 }}>🤖 Mensagens automáticas</Text>
       <Notice tone="info" text={editable ? 'Toque numa variável para inseri-la no fim do texto. "Restaurar padrão" volta ao texto original do sistema.' : 'Somente o dono edita os templates. Você está vendo em modo leitura.'} />
       <View style={{ height: 8 }} />
       {data.map((t) => (

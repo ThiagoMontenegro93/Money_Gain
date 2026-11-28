@@ -65,6 +65,7 @@ export async function prefetchForOffline(force = false): Promise<boolean> {
       request<LoanSummary[]>('GET', '/loans'),
       request('GET', '/loans/settings').catch(() => null),
       request('GET', '/notifications').catch(() => null),
+      request('GET', '/messaging/quick-templates').catch(() => null),
     ]);
     const detailPaths = [
       ...clients.items.slice(0, MAX_DETAILS).map((c) => `/clients/${encodeURIComponent(c.id)}`),

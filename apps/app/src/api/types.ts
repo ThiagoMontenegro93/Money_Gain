@@ -569,3 +569,14 @@ export interface OffsiteConfig extends Omit<OffsiteInput, 'secretAccessKey' | 'p
   filesPending: number;
   last: { at: string; ok: boolean; error?: string | null; backupKey?: string | null; filesSent?: number; filesPending?: number } | null;
 }
+
+export interface QuickTemplate {
+  id: string;
+  label: string;
+  text: string;
+}
+export interface QuickTemplatesDTO {
+  templates: QuickTemplate[];
+  isDefault: boolean;
+  pixKey: string;
+}

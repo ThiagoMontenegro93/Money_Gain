@@ -16,6 +16,7 @@ import { useToast } from '@/components/Toast';
 import { Badge, Button, Card, Checkbox, ErrorState, InlineError, Input, KV, Loading, Modal, MoneyInput, Notice, ScoreBadge, Segmented, StatusChip, Stack } from '@/components/ui';
 import { useAsync } from '@/hooks/useAsync';
 import { useAuth } from '@/auth/AuthContext';
+import { QuickWhatsApp } from '@/components/QuickWhatsApp';
 import { QUEUED_MESSAGE, submitOrQueue, useOutbox } from '@/offline/outbox';
 import { useLayout } from '@/hooks/useLayout';
 import { colors } from '@/theme';
@@ -194,6 +195,11 @@ export default function LoanDetailScreen() {
       {pending ? <Notice tone="warning" text={`⏳ Há um recibo de ${brl(pending.valueCents)} (${PAYMENT_TYPE_LABEL[pending.type] ?? pending.type}) aguardando aprovação. Novos lançamentos ficam bloqueados até a decisão.`} /> : null}
       {loan.status === 'PERDA' ? <Notice tone="danger" text={`💀 Dias sem pagar: ${loan.diasSemPagar} dias - PERDA`} /> : null}
       {loan.status === 'QUITADO' ? <Notice tone="success" text={`✅ Quitado em ${dateBR(loan.quitadoEm)}`} /> : null}
+      {active ? (
+        <Card style={{ marginBottom: 12 }} testID="loan-quick-wa">
+          <QuickWhatsApp clientId={loan.client.id} clientName={loan.client.fullName} whatsapp={loan.client.whatsapp} loanId={loan.id} installments={loan.installments} />
+        </Card>
+      ) : null}
       {loan.renegotiatedTo ? (
         <View testID="reneg-to" style={styles.renegBox}>
           <Text style={styles.renegText}>

@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
-import { TemplateKey } from '@lendcontrol/core';
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { QUICK_TEMPLATES_MAX, TemplateKey } from '@lendcontrol/core';
 import { MessageStatus } from '@prisma/client';
 import { z } from 'zod';
 import { AuthUser, CurrentUser, isAdmin, Roles } from '../common/auth';
@@ -26,6 +26,20 @@ const configSchema = z
     blacklist: z.array(z.string().max(30)).max(1000),
   })
   .partial();
+
+const quickSchema = z.object({
+  /** null = voltar aos modelos prontos */
+  templates: z
+    .array(
+      z.object({
+        id: z.string().trim().max(40).regex(/^[a-z0-9-]*$/, 'Identificação inválida').default(''),
+        label: z.string().trim().min(1, 'Dê um nome ao modelo').max(40, 'Nome do modelo com no máximo 40 caracteres'),
+        text: z.string().trim().min(5, 'Escreva a mensagem do modelo').max(1000, 'Mensagem com no máximo 1000 caracteres'),
+      }),
+    )
+    .max(QUICK_TEMPLATES_MAX, `No máximo ${QUICK_TEMPLATES_MAX} modelos`)
+    .nullable(),
+});
 
 @Controller()
 export class MessagingController {
@@ -56,6 +70,18 @@ export class MessagingController {
   @Put('messaging/templates/:key')
   saveTemplate(@CurrentUser() u: AuthUser, @Param('key') key: TemplateKey, @Body(new ZodPipe(z.object({ text: z.string().max(1000).nullable() }))) b: { text: string | null }) {
     return this.msg.saveTemplate(u, key, b.text);
+  }
+
+  /** Modelos de cobrança rápida (um toque). */
+  @Get('messaging/quick-templates')
+  quickTemplates(@CurrentUser() u: AuthUser) {
+    return this.msg.quickTemplatesFor(u);
+  }
+
+  @Roles('SUPER_ADMIN')
+  @Put('messaging/quick-templates')
+  saveQuickTemplates(@CurrentUser() u: AuthUser, @Body(new ZodPipe(quickSchema)) b: z.infer<typeof quickSchema>) {
+    return this.msg.saveQuickTemplates(u, b.templates);
   }
 
   @Get('messaging/logs')
@@ -105,5 +131,13 @@ export class MessagingController {
   async collection(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(z.object({ target: z.enum(['CLIENTE', 'FIADOR']).default('CLIENTE') }))) b: { target: 'CLIENTE' | 'FIADOR' }) {
     await this.clients.assertAccess(u, id);
     return this.msg.collectionMessage(u, id, b.target);
+  }
+
+  /** Um toque: monta a mensagem do modelo escolhido e devolve o link do WhatsApp do cliente. */
+  @Post('clients/:id/quick-message')
+  @HttpCode(200)
+  async quick(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(z.object({ templateId: z.string().min(1).max(40), loanId: z.string().max(40).optional(), installmentId: z.string().max(40).optional() }))) b: { templateId: string; loanId?: string; installmentId?: string }) {
+    await this.clients.assertAccess(u, id);
+    return this.msg.quickMessage(u, id, b);
   }
 }

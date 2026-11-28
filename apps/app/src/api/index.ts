@@ -33,6 +33,7 @@ export const api = {
     fidelity: (id: string, body: T.FidelityBody) => http.post<T.ClientDetail>(`/clients/${enc(id)}/fidelity`, body),
     addCollectionAttempt: (id: string, type: string, result: string) =>
       http.post<T.CollectionAttemptDTO>(`/clients/${enc(id)}/collection-attempts`, { type, result }),
+    quickMessage: (id: string, b: { templateId: string; loanId?: string; installmentId?: string }) => http.post<T.CollectionMessageResult>(`/clients/${enc(id)}/quick-message`, b),
     collectionMessage: (id: string, target: 'CLIENTE' | 'FIADOR') => http.post<T.CollectionMessageResult>(`/clients/${enc(id)}/collection-message`, { target }),
     letterPdf: (id: string) => fetchBlob(`/clients/${enc(id)}/collection-letter.pdf`),
     dossierPdf: (id: string) => fetchBlob(`/clients/${enc(id)}/dossier.pdf`),
@@ -55,6 +56,8 @@ export const api = {
     config: () => http.get<T.WhatsAppConfigDTO>('/messaging/config'),
     saveConfig: (body: T.WhatsAppConfigBody) => http.put<T.WhatsAppConfigDTO>('/messaging/config', body),
     templates: () => http.get<T.MessageTemplateDTO[]>('/messaging/templates'),
+    quickTemplates: () => http.get<T.QuickTemplatesDTO>('/messaging/quick-templates'),
+    saveQuickTemplates: (templates: T.QuickTemplate[] | null) => http.put<T.QuickTemplatesDTO>('/messaging/quick-templates', { templates }),
     saveTemplate: (key: string, text: string | null) => http.put<T.MessageTemplateDTO[]>(`/messaging/templates/${enc(key)}`, { text }),
     logs: (q: { clientId?: string; status?: string; limit?: number } = {}) => http.get<T.MessageLogDTO[]>('/messaging/logs', q),
     status: () => http.get<T.MessagingStatusDTO>('/messaging/status'),
