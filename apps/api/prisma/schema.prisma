@@ -222,6 +222,11 @@ enum LoanType {
   FIXED_INSTALLMENT
 }
 
+enum LoanSchedule {
+  PRICE
+  FLAT
+}
+
 enum LongLateMode {
   OFF
   PERCENT
@@ -262,6 +267,13 @@ model Loan {
   longLateFixed     Decimal        @default(0) @db.Decimal(14, 2)
   method            LoanMethod
   type              LoanType
+  /// Parcelas fixas: PRICE (juros compostos) ou FLAT (margem fixa dividida nas parcelas, ex.: diária). Em FLAT, interestRate = margem total %
+  schedule          LoanSchedule   @default(PRICE)
+  /// Domingos e feriados fora do cronograma das parcelas
+  skipSundays       Boolean        @default(false)
+  skipHolidays      Boolean        @default(false)
+  /// FLAT: quitação antecipada cobra a margem inteira das parcelas restantes (true) ou só o capital
+  flatFullPayoff    Boolean        @default(true)
   installmentsCount Int?
   releaseDate       DateTime       @db.Date
   /// Vencimento da quitação prevista / última parcela

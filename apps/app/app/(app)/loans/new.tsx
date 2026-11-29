@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { brDateToISO, createLoanWithProjection, isoToBR, LoanMethod, LoanType, METHOD_LABEL, todayISO, viewInstallment, type CreateLoanInput } from '@lendcontrol/core';
+import { brDateToISO, createLoanWithProjection, flatSchedule, isoToBR, LoanMethod, LoanType, METHOD_LABEL, todayISO, viewInstallment, type CreateLoanInput } from '@lendcontrol/core';
 import { api } from '@/api';
 import { ApiError, errorMessage } from '@/api/http';
 import type { ClientListItem, CreateLoanBody, CreditLock, LoanPreview } from '@/api/types';
@@ -20,9 +20,16 @@ import { colors } from '@/theme';
 import { brl, dateBR, decimalText, parseDecimal } from '@/utils/format';
 
 const METHODS: { value: LoanMethod; label: string }[] = (['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY'] as LoanMethod[]).map((m) => ({ value: m, label: METHOD_LABEL[m] }));
-const TYPES: { value: LoanType; label: string }[] = [
+type Kind = LoanType | 'FLAT';
+const TYPES: { value: Kind; label: string }[] = [
   { value: 'INTEREST_ONLY', label: 'Juros com projeção automática' },
   { value: 'FIXED_INSTALLMENT', label: 'Parcela fixa (Price)' },
+  { value: 'FLAT', label: 'Diária / margem fixa' },
+];
+type FlatBy = 'MARGIN' | 'VALUE';
+const FLAT_BY: { value: FlatBy; label: string }[] = [
+  { value: 'MARGIN', label: 'Pela margem %' },
+  { value: 'VALUE', label: 'Pelo valor da parcela' },
 ];
 
 export default function NewLoan() {
@@ -42,6 +49,13 @@ export default function NewLoan() {
   const [allowFee, setAllowFee] = useState(true);
   const [allowAmort, setAllowAmort] = useState(true);
   const [longLate, setLongLate] = useState(draftFromLongLate(null));
+  // modo diária / margem fixa
+  const [flatBy, setFlatBy] = useState<FlatBy>('MARGIN');
+  const [flatValue, setFlatValue] = useState<number | null>(null);
+  const [skipSundays, setSkipSundays] = useState(false);
+  const [skipHolidays, setSkipHolidays] = useState(false);
+  const [fullPayoff, setFullPayoff] = useState(true);
+  const [flatDef, setFlatDef] = useState<{ method: LoanMethod; marginPercent: number; installmentsCount: number } | null>(null);
   // padrão geral (Configurações > Empréstimos)
   useEffect(() => {
     api.loans
@@ -51,11 +65,28 @@ export default function NewLoan() {
         setAllowAmort(d.allowAmortization);
         setFine(decimalText(d.multaDiaPercent));
         setLongLate(draftFromLongLate(d));
+        if (d.flat) {
+          setFlatDef(d.flat);
+          setSkipSundays(d.flat.skipSundays);
+          setSkipHolidays(d.flat.skipHolidays);
+          setFullPayoff(d.flat.fullPayoff);
+        }
       })
       .catch(() => {});
   }, []);
   const [method, setMethod] = useState<LoanMethod>('MONTHLY');
-  const [type, setType] = useState<LoanType>('INTEREST_ONLY');
+  const [type, setTypeRaw] = useState<Kind>('INTEREST_ONLY');
+  const isFlat = type === 'FLAT';
+  const setType = (t: Kind) => {
+    setTypeRaw(t);
+    // ao escolher a diária, aplica o padrão de Configurações > Empréstimos
+    if (t === 'FLAT' && type !== 'FLAT') {
+      const fd = flatDef ?? { method: 'DAILY' as LoanMethod, marginPercent: 30, installmentsCount: 10 };
+      setMethod(fd.method);
+      setRate(decimalText(fd.marginPercent));
+      setCount(String(fd.installmentsCount));
+    }
+  };
   const [count, setCount] = useState('6');
   const [release, setRelease] = useState(isoToBR(todayISO()));
   const [notes, setNotes] = useState('');
@@ -91,29 +122,44 @@ export default function NewLoan() {
 
   const body = useMemo<Omit<CreateLoanBody, 'clientId'>>(
     () => ({
-      type,
+      type: isFlat ? 'FIXED_INSTALLMENT' : type,
       method,
       principalCents: principal ?? 0,
-      ratePercent: rateN ?? 0,
+      ratePercent: isFlat && flatBy === 'VALUE' ? 0 : (rateN ?? 0),
       multaDiaPercent: allowFee ? (fineN ?? 0) : 0,
       allowLateFee: allowFee,
-      allowAmortization: allowAmort,
+      allowAmortization: isFlat ? false : allowAmort,
       ...('value' in longLateParsed ? longLateParsed.value : {}),
       releaseDate: releaseISO ?? '',
-      ...(type === 'FIXED_INSTALLMENT' ? { installmentsCount: countN } : {}),
+      ...(type !== 'INTEREST_ONLY' ? { installmentsCount: countN } : {}),
+      ...(isFlat
+        ? { schedule: 'FLAT' as const, skipSundays, skipHolidays, flatFullPayoff: fullPayoff, ...(flatBy === 'VALUE' ? { installmentCents: flatValue ?? 0 } : {}) }
+        : {}),
       ...(lenderId && lenderId !== user?.id ? { lenderUserId: lenderId } : {}),
       ...(notes.trim() ? { notes: notes.trim() } : {}),
     }),
-    [type, method, principal, rateN, fineN, allowFee, allowAmort, longLateParsed, releaseISO, countN, lenderId, user?.id, notes],
+    [type, isFlat, flatBy, flatValue, skipSundays, skipHolidays, fullPayoff, method, principal, rateN, fineN, allowFee, allowAmort, longLateParsed, releaseISO, countN, lenderId, user?.id, notes],
   );
+
+  /** Diária: total, lucro e margem calculados na hora (mesmo motor do servidor). */
+  const flatCalc = useMemo(() => {
+    if (!isFlat || !principal || principal <= 0 || countN < 1 || countN > 360) return null;
+    if (flatBy === 'VALUE' ? !flatValue || flatValue <= 0 : rateN == null || rateN < 0) return null;
+    const f = flatSchedule(principal, countN, flatBy === 'VALUE' ? { installmentCents: flatValue! } : { marginPercent: rateN! });
+    return { ...f, per: f.rows[0].principal + f.rows[0].interest, profitPer: f.rows[0].interest };
+  }, [isFlat, principal, countN, flatBy, flatValue, rateN]);
+  const flatLabel = flatCalc ? `Margem ${decimalText(flatCalc.marginPercent)}% · ${countN}× ${brl(flatCalc.per)} (${METHOD_LABEL[method].toLowerCase()})` : '';
 
   const termsError = (): string | null => {
     if (!principal || principal <= 0) return 'Informe o valor principal';
-    if (rateN == null || rateN < 0) return 'Informe a taxa %';
+    if (isFlat && flatBy === 'VALUE') {
+      if (!flatValue || flatValue <= 0) return 'Informe o valor de cada parcela';
+      if (flatValue * countN < principal) return 'As parcelas somadas não cobrem o valor emprestado';
+    } else if (rateN == null || rateN < 0) return isFlat ? 'Informe a margem %' : 'Informe a taxa %';
     if (allowFee && (fineN == null || fineN < 0)) return 'Informe a multa diária %';
     if ('error' in longLateParsed) return longLateParsed.error;
     if (!releaseISO) return 'Data de liberação inválida (dd/mm/aaaa)';
-    if (type === 'FIXED_INSTALLMENT' && (!Number.isInteger(countN) || countN < 1 || countN > 360)) return 'Número de parcelas entre 1 e 360';
+    if (type !== 'INTEREST_ONLY' && (!Number.isInteger(countN) || countN < 1 || countN > 360)) return 'Número de parcelas entre 1 e 360';
     return null;
   };
 
@@ -257,25 +303,45 @@ export default function NewLoan() {
         <Card title="2. Condições">
           <Stack row={isDesktop} style={styles.row}>
             <MoneyInput testID="principal" label="Valor principal" required big value={principal} onChange={setPrincipal} style={{ flex: 1 }} />
-            <Input testID="rate" label="Taxa % por período" required mask="decimal" value={rate} onChangeText={setRate} placeholder="10" style={{ flex: 1 }} hint={`${rate || '0'}% ${METHOD_LABEL[method].toLowerCase()}`} />
+            {!isFlat ? (
+              <Input testID="rate" label="Taxa % por período" required mask="decimal" value={rate} onChangeText={setRate} placeholder="10" style={{ flex: 1 }} hint={`${rate || '0'}% ${METHOD_LABEL[method].toLowerCase()}`} />
+            ) : flatBy === 'MARGIN' ? (
+              <Input testID="rate" label="Margem % (lucro total)" required mask="decimal" value={rate} onChangeText={setRate} placeholder="30" style={{ flex: 1 }} hint={flatCalc ? `lucro ${brl(flatCalc.profitCents)} · total ${brl(flatCalc.totalCents)}` : 'sobre o valor emprestado'} />
+            ) : (
+              <MoneyInput testID="flat-value" label="Valor de cada parcela" required value={flatValue} onChange={setFlatValue} style={{ flex: 1 }} hint={flatCalc ? `margem ${decimalText(flatCalc.marginPercent)}% · lucro ${brl(flatCalc.profitCents)}` : undefined} />
+            )}
             {allowFee ? (
               <Input testID="fine" label="Multa diária %" required mask="decimal" value={fine} onChangeText={setFine} placeholder="1" style={{ flex: 1 }} hint="ValorAtual = Parcela × (1 + %multa × dias)" />
             ) : null}
           </Stack>
           <View testID="loan-options" style={styles.options}>
             <Checkbox testID="opt-late-fee" checked={allowFee} onChange={setAllowFee} label="Cobrar multa diária por atraso (além dos juros do período)" />
-            <Checkbox testID="opt-amortization" checked={allowAmort} onChange={setAllowAmort} label="Aceitar amortização (abater parte do principal)" />
+            {!isFlat ? <Checkbox testID="opt-amortization" checked={allowAmort} onChange={setAllowAmort} label="Aceitar amortização (abater parte do principal)" /> : null}
             <LongLateEditor prefix="opt-ll" value={longLate} onChange={setLongLate} />
           </View>
           <Segmented testIDPrefix="method" label="Método" required value={method} onChange={setMethod} options={METHODS} />
           <Segmented testIDPrefix="type" label="Tipo" required value={type} onChange={setType} options={TYPES} />
+          {isFlat ? (
+            <View testID="flat-options" style={styles.options}>
+              <Segmented testIDPrefix="flat-by" label="Calcular" value={flatBy} onChange={setFlatBy} options={FLAT_BY} />
+              <Checkbox testID="flat-skip-sundays" checked={skipSundays} onChange={setSkipSundays} label="Não cobrar aos domingos (pula para segunda)" />
+              <Checkbox testID="flat-skip-holidays" checked={skipHolidays} onChange={setSkipHolidays} label="Não cobrar em feriados nacionais" />
+              <Checkbox testID="flat-full-payoff" checked={fullPayoff} onChange={setFullPayoff} label="Quitação antecipada cobra todas as parcelas restantes (margem inteira)" />
+            </View>
+          ) : null}
           <Stack row={isDesktop} style={styles.row}>
-            {type === 'FIXED_INSTALLMENT' ? <Input testID="count" label="Nº de parcelas" required mask="digits" value={count} onChangeText={setCount} style={{ flex: 1 }} /> : null}
+            {type !== 'INTEREST_ONLY' ? <Input testID="count" label="Nº de parcelas" required mask="digits" value={count} onChangeText={setCount} style={{ flex: 1 }} /> : null}
             <Input testID="release" label="Data de liberação" required mask="date" value={release} onChangeText={setRelease} placeholder="dd/mm/aaaa" style={{ flex: 1 }} error={release.length === 10 && !releaseISO ? 'Data inválida' : null} />
             <Input label="Observações" value={notes} onChangeText={setNotes} placeholder="Opcional" style={{ flex: 2 }} />
           </Stack>
           {type === 'INTEREST_ONLY' ? (
             <Notice tone="info" text="Projeção automática: a parcela 1 vence com principal + juros (quitação prevista) e o sistema cria 3 parcelas futuras só de juros. Se o cliente pagar só os juros, uma nova projeção é criada no final, sempre mantendo 3 à frente." />
+          ) : isFlat ? (
+            <Notice
+              testID="flat-notice"
+              tone="info"
+              text={`${flatCalc ? `${flatLabel}. Lucro de ${brl(flatCalc.profitPer)} em cada parcela. ` : ''}A margem é fixa: o lucro é dividido igualmente nas parcelas, que começam no dia seguinte ao empréstimo (diária) ou no próximo período. Não aceita amortização.`}
+            />
           ) : (
             <Notice tone="info" text="Tabela Price: parcelas fixas com juros sobre o saldo devedor." />
           )}
@@ -293,15 +359,17 @@ export default function NewLoan() {
               <KV k="Cliente" v={client?.fullName ?? '—'} />
               <KV k="Funcionário" v={lender?.name ?? '—'} />
               <KV k="Principal" v={brl(principal)} />
-              <KV k="Taxa" v={`${rate}% ${METHOD_LABEL[method]}`} />
+              {isFlat ? <KV k="Margem" v={flatCalc ? `${decimalText(flatCalc.marginPercent)}% (lucro ${brl(flatCalc.profitCents)})` : '—'} /> : <KV k="Taxa" v={`${rate}% ${METHOD_LABEL[method]}`} />}
               <KV k="Multa diária" v={allowFee ? `${fine}% ao dia` : 'Não cobra'} />
-              <KV k="Amortização" v={allowAmort ? 'Aceita' : 'Não aceita'} />
+              <KV k="Amortização" v={allowAmort && !isFlat ? 'Aceita' : 'Não aceita'} />
+              {isFlat ? <KV k="Domingos / feriados" v={`${skipSundays ? 'pula domingos' : 'cobra domingos'} · ${skipHolidays ? 'pula feriados' : 'cobra feriados'}`} /> : null}
+              {isFlat ? <KV k="Quitação antecipada" v={fullPayoff ? 'Todas as parcelas restantes' : 'Só o capital restante'} /> : null}
               <KV k="Atraso longo" v={'value' in longLateParsed ? describeLongLate(longLateParsed.value) : '—'} />
               <KV k="Tipo" v={TYPES.find((t) => t.value === type)!.label} />
-              {type === 'FIXED_INSTALLMENT' ? <KV k="Parcelas" v={count} /> : null}
+              {type !== 'INTEREST_ONLY' ? <KV k="Parcelas" v={count} /> : null}
               <KV k="Liberação" v={release} />
               {preview ? <KV k="Vencimento final" v={dateBR(preview.dueDate)} /> : null}
-              {preview ? <KV k="Juros previstos" v={brl(totalInterest)} /> : null}
+              {preview ? <KV k={isFlat ? 'Lucro previsto' : 'Juros previstos'} v={brl(totalInterest)} /> : null}
             </View>
             {lock && lock.level !== 'OK' ? <Notice tone={lock.level === 'BLOCKED' ? 'danger' : 'warning'} text={`${lock.title}${lock.message ? ` - ${lock.message}` : ''}`} /> : null}
             {net.offline || previewLocal ? (
@@ -339,7 +407,8 @@ export default function NewLoan() {
                     <View style={styles.quit}>
                       <Text style={styles.quitLabel}>{preview.installments.length} PARCELAS FIXAS DE</Text>
                       <Text style={styles.quitVal}>{brl(preview.installments[0]?.originalCents ?? 0)}</Text>
-                      <Text style={{ color: '#BFDBFE', fontWeight: '700' }}>total {brl(preview.installments.reduce((s, i) => s + i.originalCents, 0))} · juros {brl(totalInterest)}</Text>
+                      <Text style={{ color: '#BFDBFE', fontWeight: '700' }}>total {brl(preview.installments.reduce((s, i) => s + i.originalCents, 0))} · {isFlat ? 'lucro' : 'juros'} {brl(totalInterest)}</Text>
+                      {isFlat ? <Text testID="flat-summary" style={{ color: '#BFDBFE', fontWeight: '700', marginTop: 4 }}>{flatLabel} · 1ª em {dateBR(preview.installments[0]?.dueDate)}</Text> : null}
                     </View>
                   </>
                 )}

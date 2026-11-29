@@ -102,7 +102,7 @@ interface CollectionAttemptDTO { id: string; date: string; type: string; result:
 ## Empréstimos
 | POST | /loans/preview | `CreateLoanBody` (sem clientId) → `{ installments: InstallmentView[], dueDate }` |
 | GET | /loans/credit-check?clientId= | `{ level, title, message }` |
-| POST | /loans | `CreateLoanBody` → `LoanDetail` (400 `CREDIT_BLOCKED` se bloqueado; 400 `RISK_NOT_ACKNOWLEDGED` se RUIM sem `riskAcknowledged: true`; 400 `INSUFFICIENT_CAPITAL` se a carteira do funcionário não cobre) |
+| POST | /loans | `CreateLoanBody` → `LoanDetail` (400 `CREDIT_BLOCKED` se bloqueado; 400 `RISK_NOT_ACKNOWLEDGED` se RUIM sem `riskAcknowledged: true`; 400 `INSUFFICIENT_CAPITAL` se a carteira do funcionário não cobre). Diária/margem fixa: `schedule: 'FLAT'` + `ratePercent` (margem % total) **ou** `installmentCents` (valor da parcela), `skipSundays`, `skipHolidays`, `flatFullPayoff` |
 | GET | /loans?clientId=&status=&lenderUserId= | `LoanSummary[]` |
 | GET | /loans/:id | `LoanDetail` |
 | GET | /loans/:id/quote?asOf=YYYY-MM-DD | `LoanQuote` (Simular Quitação) |
@@ -131,7 +131,7 @@ interface LoanDetail extends LoanSummary {
 ```
 
 ### Opções do empréstimo (amortização e multa diária)
-| GET | /loans/settings | padrão geral `{ allowAmortization, allowLateFee, multaDiaPercent, longLateMode (OFF\|PERCENT\|FIXED), longLateAfterDays, longLatePercent, longLateFixedCents }` |
+| GET | /loans/settings | padrão geral `{ allowAmortization, allowLateFee, multaDiaPercent, longLateMode (OFF\|PERCENT\|FIXED), longLateAfterDays, longLatePercent, longLateFixedCents, flat: { method, marginPercent, installmentsCount, skipSundays, skipHolidays, fullPayoff } }` |
 | PUT | /loans/settings | (SUPER_ADMIN) salva o padrão |
 | PATCH | /loans/:id/options | (ADMIN+) `{ allowAmortization?, allowLateFee?, multaDiaPercent?, longLateMode?, longLateAfterDays?, longLatePercent?, longLateFixedCents? }` — ex.: perdoar a multa ou ligar a cobrança por atraso longo; recalcula as parcelas em aberto |
 | POST | /loans/:id/simulate | (ADMIN+) "e se?": `{ ratePercent?, multaDiaPercent?, allowLateFee?, longLate*? }` → `{ before, after, diffPayoffCents }` sem gravar |

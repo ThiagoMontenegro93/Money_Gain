@@ -117,3 +117,17 @@ Pontos em que a especificação deixava margem e a escolha feita:
     agradecer), em tom educado: sem ameaças e sem promessas. O dono edita, cria (até 12) ou restaura os prontos em
     Configurações > Templates. Cada toque fica no histórico de cobrança e no histórico de WhatsApp do cliente.
 48. Sem internet o toque funciona: a mensagem é montada no aparelho com os dados guardados e o registro sobe depois.
+
+## Diária com margem fixa (pedido de 29/11)
+49. Novo tipo **Diária / margem fixa** (`type: FIXED_INSTALLMENT`, `schedule: FLAT`): a margem é sobre o valor emprestado e
+    fica fixa, dividida igualmente nas parcelas (capital e lucro repartidos; sobra de centavos na última).
+    Ex.: R$ 1.000 com 30% em 10 diárias = 10 × R$ 130 (R$ 100 de capital + R$ 30 de lucro), a 1ª no dia seguinte.
+    Vale para qualquer frequência (diária, semanal, quinzenal, mensal).
+50. Também dá para lançar **pelo valor da parcela** (`installmentCents`): R$ 1.000 em 4 × R$ 500 grava a margem
+    equivalente (100%). As parcelas somadas precisam cobrir o valor emprestado.
+51. Domingos e feriados nacionais são **opcionais** (padrão: cobra). Feriados: os fixos nacionais + Carnaval (seg e ter),
+    Sexta-feira Santa e Corpus Christi, calculados pela Páscoa. Parcela que cairia num dia pulado vai para o próximo dia útil.
+52. Quitação antecipada: por padrão cobra **todas as parcelas restantes** (a margem inteira); dá para trocar para
+    "só o capital restante" no empréstimo ou no padrão. Não aceita amortização nem desconto de fidelidade (use a negociação).
+53. O dono define o padrão em Configurações > Empréstimos > Modo diária (frequência, margem, nº de parcelas, domingos,
+    feriados e quitação); o funcionário pode mudar na hora de criar.

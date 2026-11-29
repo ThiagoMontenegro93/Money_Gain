@@ -178,7 +178,17 @@ export interface CreateLoanBody {
   longLateFixedCents?: number;
   riskAcknowledged?: boolean;
   notes?: string;
+  /** FLAT: margem fixa (ratePercent = margem % do total) dividida em parcelas iguais. */
+  schedule?: LoanSchedule;
+  /** FLAT por valor da parcela: a margem é calculada. */
+  installmentCents?: number;
+  skipSundays?: boolean;
+  skipHolidays?: boolean;
+  /** FLAT: quitação antecipada cobra todas as parcelas (true) ou só o saldo do principal. */
+  flatFullPayoff?: boolean;
 }
+
+export type LoanSchedule = 'PRICE' | 'FLAT';
 
 export interface LoanPreview {
   installments: InstallmentView[];
@@ -204,6 +214,10 @@ export interface LoanSummary {
   longLateAfterDays: number;
   longLatePercent: number;
   longLateFixedCents: number;
+  schedule?: LoanSchedule;
+  skipSundays?: boolean;
+  skipHolidays?: boolean;
+  flatFullPayoff?: boolean;
   releaseDate: string;
   dueDate: string;
   status: LoanStatus;
@@ -549,7 +563,9 @@ export type SimulateBody = LoanOptionsBody & { ratePercent?: number; asOf?: stri
 export type LongLateMode = 'OFF' | 'PERCENT' | 'FIXED';
 /** Cobrança especial quando a parcela passa de N dias de atraso. */
 export interface LongLate { longLateMode: LongLateMode; longLateAfterDays: number; longLatePercent: number; longLateFixedCents: number }
-export interface LoanDefaults extends LongLate { allowAmortization: boolean; allowLateFee: boolean; multaDiaPercent: number }
+/** Padrões do modo diária / margem fixa. */
+export interface FlatDefaults { method: LoanMethod; marginPercent: number; installmentsCount: number; skipSundays: boolean; skipHolidays: boolean; fullPayoff: boolean }
+export interface LoanDefaults extends LongLate { allowAmortization: boolean; allowLateFee: boolean; multaDiaPercent: number; flat?: FlatDefaults }
 export interface LoanOptionsBody extends Partial<LongLate> { allowAmortization?: boolean; allowLateFee?: boolean; multaDiaPercent?: number }
 
 /** Backup fora do servidor (S3 compatível: AWS S3, Cloudflare R2, Backblaze B2, Wasabi). */
