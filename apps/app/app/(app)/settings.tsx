@@ -1,17 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { formatPhone, TEMPLATE_VARS } from '@lendcontrol/core';
+import { formatPhone, METHOD_LABEL, TEMPLATE_VARS, type LoanMethod } from '@lendcontrol/core';
 import { api } from '@/api';
 import { errorMessage, http } from '@/api/http';
 import type { MessageTemplateDTO, WaProvider, WhatsAppConfigBody, WhatsAppConfigDTO } from '@/api/types';
 import { ROLE_LABEL, useAuth } from '@/auth/AuthContext';
 import { BackupPanel } from '@/components/BackupPanel';
+import { OfflineDataCard } from '@/components/OfflineDataCard';
+import { QuickTemplatesEditor } from '@/components/QuickTemplatesEditor';
 import { MessageLogList, MessageStatusBadge } from '@/components/MessageLogList';
 import { describeLongLate, draftFromLongLate, LongLateEditor, longLateFromDraft } from '@/components/LongLateEditor';
 import { Screen } from '@/components/Screen';
 import { useToast } from '@/components/Toast';
-import { Badge, Button, Card, Checkbox, Empty, ErrorState, InlineError, Input, KV, Loading, Notice, Select, Stack, Tabs } from '@/components/ui';
+import { Badge, Button, Card, Checkbox, Empty, ErrorState, InlineError, Input, KV, Loading, Notice, Segmented, Select, Stack, Tabs } from '@/components/ui';
 import { getApiUrl } from '@/config';
 import { useAsync } from '@/hooks/useAsync';
 import { useLayout } from '@/hooks/useLayout';
@@ -98,6 +100,8 @@ function ProfileTab() {
           <Button testID="pw-save" title="Alterar senha" icon="🔑" variant="secondary" loading={pwBusy} onPress={() => void savePassword()} style={{ alignSelf: 'flex-start' }} />
         </Card>
       </Stack>
+
+      <OfflineDataCard />
 
       {hasRole('SUPER_ADMIN') ? (
         <Card title="Rotina diária" style={{ marginBottom: 12 }}>
@@ -401,6 +405,8 @@ function TemplatesTab() {
   if (!data?.length) return <Empty text="Nenhum template" icon="📝" />;
   return (
     <>
+      <QuickTemplatesEditor editable={editable} />
+      <Text style={{ color: colors.text, fontWeight: '900', fontSize: 16, marginBottom: 8 }}>🤖 Mensagens automáticas</Text>
       <Notice tone="info" text={editable ? 'Toque numa variável para inseri-la no fim do texto. "Restaurar padrão" volta ao texto original do sistema.' : 'Somente o dono edita os templates. Você está vendo em modo leitura.'} />
       <View style={{ height: 8 }} />
       {data.map((t) => (
@@ -425,8 +431,23 @@ function LoanDefaultsTab() {
   const [longLate, setLongLate] = useState(draftFromLongLate(null));
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // modo diária / margem fixa
+  const [fMethod, setFMethod] = useState<LoanMethod>('DAILY');
+  const [fMargin, setFMargin] = useState('30');
+  const [fCount, setFCount] = useState('10');
+  const [fSun, setFSun] = useState(false);
+  const [fHol, setFHol] = useState(false);
+  const [fFull, setFFull] = useState(true);
   useEffect(() => {
     if (!data) return;
+    if (data.flat) {
+      setFMethod(data.flat.method);
+      setFMargin(String(data.flat.marginPercent).replace('.', ','));
+      setFCount(String(data.flat.installmentsCount));
+      setFSun(data.flat.skipSundays);
+      setFHol(data.flat.skipHolidays);
+      setFFull(data.flat.fullPayoff);
+    }
     setFee(data.allowLateFee);
     setAmort(data.allowAmortization);
     setFine(String(data.multaDiaPercent).replace('.', ','));
@@ -439,10 +460,20 @@ function LoanDefaultsTab() {
     if (fee && !(n >= 0 && n <= 100)) return setErr('Multa diária entre 0% e 100%');
     const ll = longLateFromDraft(longLate);
     if ('error' in ll) return setErr(ll.error);
+    const margin = Number(fMargin.replace(',', '.'));
+    const cnt = Number(fCount);
+    if (!(margin >= 0 && margin <= 1000)) return setErr('Margem da diária entre 0% e 1000%');
+    if (!Number.isInteger(cnt) || cnt < 1 || cnt > 360) return setErr('Número de diárias entre 1 e 360');
     setErr(null);
     setBusy(true);
     try {
-      await api.loans.saveDefaults({ allowLateFee: fee, allowAmortization: amort, multaDiaPercent: fee ? n : 0, ...ll.value });
+      await api.loans.saveDefaults({
+        allowLateFee: fee,
+        allowAmortization: amort,
+        multaDiaPercent: fee ? n : 0,
+        ...ll.value,
+        flat: { method: fMethod, marginPercent: margin, installmentsCount: cnt, skipSundays: fSun, skipHolidays: fHol, fullPayoff: fFull },
+      });
       toast('Padrão dos empréstimos salvo');
       reload();
     } catch (e) {
@@ -462,6 +493,26 @@ function LoanDefaultsTab() {
         <Checkbox testID="def-amortization" checked={amort} onChange={editable ? setAmort : () => {}} label="Aceitar amortização (abater parte do principal)" />
         <LongLateEditor prefix="def-ll" value={longLate} onChange={setLongLate} editable={editable} />
         {!editable && data ? <Text style={{ color: colors.textMuted, fontSize: 13 }}>Atraso longo: {describeLongLate(data)}</Text> : null}
+      </View>
+      <View testID="flat-defaults" style={{ gap: 10, marginTop: 18, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.border }}>
+        <Text style={{ color: colors.text, fontWeight: '900', fontSize: 15 }}>📅 Modo diária / margem fixa</Text>
+        <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+          Ex.: empresta R$ 1.000 com 30% de margem em 10 diárias = 10 × R$ 130, começando no dia seguinte. O lucro é dividido igualmente em cada parcela. Também dá para lançar pelo valor da parcela (ex.: 4 × R$ 500) e o sistema calcula a margem.
+        </Text>
+        <Segmented
+          testIDPrefix="def-flat-method"
+          label="Frequência padrão"
+          value={fMethod}
+          onChange={editable ? setFMethod : () => {}}
+          options={(['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY'] as LoanMethod[]).map((m) => ({ value: m, label: METHOD_LABEL[m] }))}
+        />
+        <Stack row style={{ gap: 12, flexWrap: 'wrap' }}>
+          <Input testID="def-flat-margin" label="Margem padrão %" mask="decimal" value={fMargin} onChangeText={setFMargin} editable={editable} style={{ flex: 1, minWidth: 140 }} />
+          <Input testID="def-flat-count" label="Nº de parcelas padrão" mask="digits" value={fCount} onChangeText={setFCount} editable={editable} style={{ flex: 1, minWidth: 140 }} />
+        </Stack>
+        <Checkbox testID="def-flat-sundays" checked={fSun} onChange={editable ? setFSun : () => {}} label="Não cobrar aos domingos (pula para segunda)" />
+        <Checkbox testID="def-flat-holidays" checked={fHol} onChange={editable ? setFHol : () => {}} label="Não cobrar em feriados nacionais (Carnaval, Sexta-feira Santa, Corpus Christi e os fixos)" />
+        <Checkbox testID="def-flat-full" checked={fFull} onChange={editable ? setFFull : () => {}} label="Quitação antecipada cobra todas as parcelas restantes (margem inteira)" />
       </View>
       <InlineError message={err} />
       {editable ? (

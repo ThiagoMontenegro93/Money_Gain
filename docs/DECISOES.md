@@ -90,3 +90,44 @@ Pontos em que a especificação deixava margem e a escolha feita:
 40. **Simular mudanças** (gestor/dono): testa taxa, multa diária e atraso longo de um empréstimo e mostra o antes e o
     depois sem gravar. "Aplicar de verdade" grava só multa e atraso longo; a taxa de um empréstimo já liberado não muda
     (para mudar condições, use a negociação ou um novo empréstimo).
+
+## Segurança, backup fora do servidor, alertas e offline (pedido de 27/11)
+41. **Bloqueio do login**: 5 senhas erradas seguidas bloqueiam a conta por 15 min, dobrando a cada nova série (até 24 h).
+    Vale também para a senha pedida em aprovações e troca de senha. O dono é avisado e desbloqueia em Equipe. Além disso,
+    um mesmo endereço de rede com 20 erros em 15 min é barrado (429).
+42. **Excel por e-mail**: o padrão passa a ser **link seguro** (assinado, 72 h, cada download auditado) em vez da planilha
+    anexada. Opções: anexo criptografado `.lcbak` com a senha do arquivo, ou anexo aberto (não recomendado).
+43. **Backup na nuvem**: armazenamento compatível com S3 (Amazon S3, Cloudflare R2, Backblaze B2, Wasabi). Google Drive
+    exigiria login OAuth da conta Google do dono; o S3/R2 só precisa de chave de acesso e é mais simples de manter.
+    Todo dia 03:00 envia o backup completo e as fotos/comprovantes novos, tudo criptografado com a senha do backup na
+    nuvem (o provedor não lê os dados). A retenção (apagar cópias antigas) fica na regra de ciclo de vida do bucket.
+44. **Alertas**: falhas do backup, do envio para a nuvem, da rotina das 00:00 e do WhatsApp viram notificação e e-mail
+    (ALERT_EMAIL + e-mails do backup), no máximo 1 e-mail por tipo a cada 6 h. Um vigia separado (serviço `watchdog`)
+    avisa quando o servidor cai e quando volta, porque o próprio app não consegue avisar que caiu.
+45. **Offline ampliado**: com internet o app baixa a carteira do usuário (clientes, fichas e empréstimos em aberto) a
+    cada 30 min. Sem internet a busca e os filtros funcionam no aparelho, e dá para lançar também **novo empréstimo**:
+    as parcelas são calculadas no aparelho com o mesmo motor; a análise de crédito e a checagem de saldo da carteira
+    acontecem no servidor quando o envio sobe (se recusar, o item fica com erro em "Envios pendentes").
+
+## Cobrança com um toque (pedido de 28/11)
+46. Na ficha do cliente (aba Cobrança) e no empréstimo, cada **modelo pronto** é um botão: um toque abre o WhatsApp do
+    cliente com a mensagem preenchida (nome, valor, vencimento, dias de atraso, valor atualizado, total em aberto, PIX).
+    A parcela usada é a mais atrasada; sem atraso, a próxima a vencer. No empréstimo, só as parcelas dele.
+47. Sete modelos prontos (lembrete, vence hoje, parcela atrasada, pedir retorno, propor acordo, pedir comprovante,
+    agradecer), em tom educado: sem ameaças e sem promessas. O dono edita, cria (até 12) ou restaura os prontos em
+    Configurações > Templates. Cada toque fica no histórico de cobrança e no histórico de WhatsApp do cliente.
+48. Sem internet o toque funciona: a mensagem é montada no aparelho com os dados guardados e o registro sobe depois.
+
+## Diária com margem fixa (pedido de 29/11)
+49. Novo tipo **Diária / margem fixa** (`type: FIXED_INSTALLMENT`, `schedule: FLAT`): a margem é sobre o valor emprestado e
+    fica fixa, dividida igualmente nas parcelas (capital e lucro repartidos; sobra de centavos na última).
+    Ex.: R$ 1.000 com 30% em 10 diárias = 10 × R$ 130 (R$ 100 de capital + R$ 30 de lucro), a 1ª no dia seguinte.
+    Vale para qualquer frequência (diária, semanal, quinzenal, mensal).
+50. Também dá para lançar **pelo valor da parcela** (`installmentCents`): R$ 1.000 em 4 × R$ 500 grava a margem
+    equivalente (100%). As parcelas somadas precisam cobrir o valor emprestado.
+51. Domingos e feriados nacionais são **opcionais** (padrão: cobra). Feriados: os fixos nacionais + Carnaval (seg e ter),
+    Sexta-feira Santa e Corpus Christi, calculados pela Páscoa. Parcela que cairia num dia pulado vai para o próximo dia útil.
+52. Quitação antecipada: por padrão cobra **todas as parcelas restantes** (a margem inteira); dá para trocar para
+    "só o capital restante" no empréstimo ou no padrão. Não aceita amortização nem desconto de fidelidade (use a negociação).
+53. O dono define o padrão em Configurações > Empréstimos > Modo diária (frequência, margem, nº de parcelas, domingos,
+    feriados e quitação); o funcionário pode mudar na hora de criar.

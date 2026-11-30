@@ -119,7 +119,11 @@ describe('WhatsApp - varredura diária e fila', () => {
     const fer = logs.filter((l: Json) => l.toPhone === '21984445555' && l.createdAt >= suiteStart);
     expect(fer.every((l: Json) => l.status === 'BLOQUEADO')).toBe(true);
     const d7 = logs.filter((l: Json) => l.template === 'D_PLUS_7' || l.template === 'D_PLUS_7_FIADOR');
-    if (d7.length) expect(d7.some((l: Json) => l.template === 'D_PLUS_7_FIADOR')).toBe(true);
+    // quem tem fiador com telefone recebe também a versão do fiador (depende da data: nem todo dia há D+7 com fiador)
+    for (const l of d7.filter((x: Json) => x.template === 'D_PLUS_7' && x.createdAt >= suiteStart)) {
+      const c = await ok(owner, 'GET', `/clients/${l.client.id}`);
+      if (c.form.hasGuarantor && c.form.guarantorPhone) expect(d7.some((x: Json) => x.template === 'D_PLUS_7_FIADOR' && x.client?.id === l.client.id)).toBe(true);
+    }
   });
 
   it('retentativa: falha 500 do provedor e depois envia', async () => {

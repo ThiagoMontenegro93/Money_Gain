@@ -2,7 +2,10 @@ import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDes
 import { Cron } from '@nestjs/schedule';
 import {
   DEFAULT_TEMPLATES,
+  DEFAULT_QUICK_TEMPLATES,
   formatBRL,
+  pickMessageInstallment,
+  QuickTemplate,
   isoToBR,
   isValidPhone,
   msUntilWindow,
@@ -18,6 +21,7 @@ import {
 } from '@lendcontrol/core';
 import { MessageLog, Prisma } from '@prisma/client';
 import { DelayedError, Job, Queue, Worker } from 'bullmq';
+import { AlertService } from '../common/alert.service';
 import { AuditService } from '../common/audit.service';
 import { AuthUser } from '../common/auth';
 import { CryptoService } from '../common/crypto.service';
@@ -48,6 +52,7 @@ export class MessagingService implements OnModuleInit, OnModuleDestroy {
     private settings: SettingsService,
     private crypto: CryptoService,
     private audit: AuditService,
+    private alerts: AlertService,
   ) {}
 
   async onModuleInit() {
@@ -256,6 +261,7 @@ export class MessagingService implements OnModuleInit, OnModuleDestroy {
       await this.scan();
     } catch (e) {
       this.logger.error(`Varredura WhatsApp falhou: ${(e as Error).stack}`);
+      await this.alerts.failure('Cobrança diária por WhatsApp (09:00) falhou', e);
     }
   }
 
@@ -362,6 +368,74 @@ export class MessagingService implements OnModuleInit, OnModuleDestroy {
     });
     await this.prisma.collectionAttempt.create({ data: { clientId, userId: u.id, type: target === 'FIADOR' ? 'WHATSAPP_FIADOR' : 'WHATSAPP_FIRME', result: 'Mensagem de cobrança gerada (link wa.me)' } });
     return { id: log.id, text: body, waLink: log.waLink, phone: log.toPhone };
+  }
+
+  // -------------------------------------------------------------------------
+  // Cobrança rápida (um toque): modelos editáveis + mensagem pronta no WhatsApp
+  // -------------------------------------------------------------------------
+
+  async quickTemplates(): Promise<QuickTemplate[]> {
+    const t = await this.settings.get<QuickTemplate[] | null>('whatsapp.quickTemplates', null);
+    return Array.isArray(t) && t.length ? t : DEFAULT_QUICK_TEMPLATES;
+  }
+
+  /** Para o app: modelos + chave PIX de quem está logado (usada se a mensagem for montada sem internet). */
+  async quickTemplatesFor(u: AuthUser) {
+    const list = await this.quickTemplates();
+    return { templates: list, isDefault: JSON.stringify(list) === JSON.stringify(DEFAULT_QUICK_TEMPLATES), pixKey: await this.pixKeyFor(u.id) };
+  }
+
+  async saveQuickTemplates(u: AuthUser, list: QuickTemplate[] | null) {
+    const clean = list?.length ? list.map((t, i) => ({ id: t.id || `modelo-${i + 1}`, label: t.label.trim(), text: t.text.trim() })) : null;
+    if (clean && new Set(clean.map((t) => t.id)).size !== clean.length) throw new BadRequestException('Modelos com identificação repetida');
+    // voltar aos prontos apaga a configuração (nunca grava null: a restauração de backup exige valor)
+    if (clean) await this.settings.set('whatsapp.quickTemplates', clean);
+    else await this.prisma.setting.deleteMany({ where: { key: 'whatsapp.quickTemplates' } });
+    await this.audit.log(u.id, 'UPDATE', 'Setting', 'whatsapp.quickTemplates', { count: clean?.length ?? 0, restoredDefaults: !clean });
+    return this.quickTemplatesFor(u);
+  }
+
+  async quickMessage(u: AuthUser, clientId: string, b: { templateId: string; loanId?: string; installmentId?: string }) {
+    const tpl = (await this.quickTemplates()).find((t) => t.id === b.templateId);
+    if (!tpl) throw new BadRequestException('Modelo de mensagem não encontrado');
+    const cl = await this.prisma.client.findUnique({
+      where: { id: clientId },
+      include: { loans: { where: { status: { in: ['ATIVO', 'PERDA', 'RENEGOCIADO'] }, isProjection: false }, include: { installments: true } } },
+    });
+    if (!cl) throw new NotFoundException('Cliente não encontrado');
+    if (!cl.whatsapp) throw new BadRequestException('Cliente sem WhatsApp cadastrado');
+    const asOf = today();
+    let total = 0;
+    const views: { loanId: string; lenderUserId: string; id: string; status: string; diasAtraso: number; dueDate: string; originalCents: number; updatedCents: number }[] = [];
+    for (const l of cl.loans) {
+      if (l.status === 'RENEGOCIADO') continue;
+      const eLoan = toEngineLoan(l);
+      const eInst = l.installments.map(toEngineInstallment);
+      total += simulatePayoff(eLoan, eInst, asOf)?.amountCents ?? 0;
+      for (const i of l.installments) {
+        if (b.loanId && l.id !== b.loanId) continue;
+        if (b.installmentId && i.id !== b.installmentId) continue;
+        const v = viewInstallment(toEngineInstallment(i), eLoan, asOf);
+        views.push({ loanId: l.id, lenderUserId: l.lenderUserId, id: i.id, status: i.status, diasAtraso: v.diasAtraso, dueDate: v.dueDate, originalCents: v.originalCents, updatedCents: v.updatedCents });
+      }
+    }
+    const inst = pickMessageInstallment(views);
+    const body = renderTemplate(tpl.text, {
+      nome: this.firstName(cl.fullName),
+      valor: inst ? formatBRL(inst.originalCents) : '',
+      vencimento: inst ? isoToBR(inst.dueDate) : '',
+      valor_atualizado: inst ? formatBRL(inst.updatedCents) : formatBRL(total),
+      dias_atraso: String(inst?.diasAtraso ?? 0),
+      pix_chave: await this.pixKeyFor(inst?.lenderUserId ?? cl.loans[0]?.lenderUserId ?? u.id),
+      fiador_nome: cl.guarantorName ?? '',
+      total_aberto: formatBRL(total),
+    });
+    const link = waLink(cl.whatsapp, body);
+    const log = await this.prisma.messageLog.create({
+      data: { clientId, loanId: inst?.loanId ?? null, installmentId: inst?.id ?? null, template: `RAPIDA:${tpl.id}`, toPhone: normalizePhone(cl.whatsapp), toName: cl.fullName, body, channel: 'LINK', status: 'LINK_GERADO', waLink: link, createdById: u.id },
+    });
+    await this.prisma.collectionAttempt.create({ data: { clientId, userId: u.id, type: 'WHATSAPP', result: `WhatsApp com um toque: ${tpl.label}` } });
+    return { id: log.id, text: body, waLink: link, phone: log.toPhone, template: tpl.label };
   }
 
   async test(u: AuthUser, phone: string, text: string) {
