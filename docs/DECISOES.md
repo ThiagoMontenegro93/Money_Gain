@@ -131,3 +131,15 @@ Pontos em que a especificação deixava margem e a escolha feita:
     "só o capital restante" no empréstimo ou no padrão. Não aceita amortização nem desconto de fidelidade (use a negociação).
 53. O dono define o padrão em Configurações > Empréstimos > Modo diária (frequência, margem, nº de parcelas, domingos,
     feriados e quitação); o funcionário pode mudar na hora de criar.
+
+## Parcela fixa acordada (pedido de 09/12)
+54. Novo tipo **Parcela fixa acordada** (`type: FIXED_INSTALLMENT`, `schedule: AGREED`): o valor de cada parcela e as
+    datas de vencimento são os combinados com o cliente, **sem taxa**. Ex.: empresta R$ 1.000 e recebe 5 × R$ 300
+    (total R$ 1.500, lucro R$ 500 = 50%) ou 5 × R$ 350 (total R$ 1.750, lucro R$ 750 = 75%). O lucro % é só informativo
+    (guardado em `interestRate`), calculado a partir do valor das parcelas.
+55. Datas: o usuário informa o 1º vencimento e o sistema sugere as demais pelo intervalo (diário, semanal, quinzenal,
+    mensal); cada data pode ser editada. Regras: uma data por parcela, todas depois do dia do empréstimo e em ordem
+    crescente (`dueDates`). Sem `dueDates`, as datas saem pelo intervalo a partir da liberação.
+56. Capital e lucro são repartidos igualmente em cada parcela (como na diária); atraso, multa diária, atraso longo,
+    cobrança com um toque, negociação emergencial, painel e modo offline tratam como qualquer parcela fixa.
+    Quitação antecipada cobra todas as parcelas restantes por padrão; não aceita amortização nem desconto de fidelidade.

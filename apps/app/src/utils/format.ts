@@ -106,5 +106,6 @@ export const WA_PROVIDER_LABEL: Record<string, string> = {
 /** "10% Mensal" ou, na diária/margem fixa, "Margem 30% · Diária". */
 export function rateLabel(l: { ratePercent: number; method: string; schedule?: string | null }, methodLabel: Record<string, string>): string {
   const m = methodLabel[l.method] ?? l.method;
+  if (l.schedule === 'AGREED') return `Lucro ${String(l.ratePercent).replace('.', ',')}% · datas combinadas`;
   return l.schedule === 'FLAT' ? `Margem ${String(l.ratePercent).replace('.', ',')}% · ${m}` : `${l.ratePercent}% ${m}`;
 }

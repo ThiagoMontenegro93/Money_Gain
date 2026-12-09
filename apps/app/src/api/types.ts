@@ -186,9 +186,11 @@ export interface CreateLoanBody {
   skipHolidays?: boolean;
   /** FLAT: quitação antecipada cobra todas as parcelas (true) ou só o saldo do principal. */
   flatFullPayoff?: boolean;
+  /** AGREED (parcela fixa acordada): vencimento combinado de cada parcela. */
+  dueDates?: string[];
 }
 
-export type LoanSchedule = 'PRICE' | 'FLAT';
+export type LoanSchedule = 'PRICE' | 'FLAT' | 'AGREED';
 
 export interface LoanPreview {
   installments: InstallmentView[];
