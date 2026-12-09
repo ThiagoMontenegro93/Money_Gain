@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { discard, onItemSent, retry, syncNow, useOutbox, type OutboxItem } from '../offline/outbox';
 import { useNetState } from '../offline/state';
+import { isLocalMode } from '../config';
 import { colors } from '../theme';
 import { dateTimeBR } from '../utils/format';
 import { useToast } from './Toast';
@@ -35,6 +36,12 @@ export function OfflineBar() {
   );
 
   const total = box.items.length;
+  const localTag = isLocalMode() ? (
+    <View style={styles.localBar} testID="local-bar">
+      <Text style={styles.localText}>🧪 Modo teste · os dados ficam só neste celular</Text>
+    </View>
+  ) : null;
+  if (localTag) return localTag;
   if (!net.offline && total === 0) return null;
 
   return (
@@ -119,6 +126,8 @@ export function OfflineBar() {
 }
 
 const styles = StyleSheet.create({
+  localBar: { backgroundColor: '#3B2A05', borderBottomWidth: 1, borderBottomColor: colors.warning, paddingHorizontal: 12, paddingVertical: 6 },
+  localText: { color: colors.warning, fontSize: 12, fontWeight: '700', textAlign: 'center' },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: '#0B1220', borderBottomWidth: 1, borderBottomColor: colors.border },
   barOffline: { backgroundColor: '#451A03', borderBottomColor: colors.warning },
   offText: { color: '#FEF3C7', fontWeight: '800', fontSize: 13, flexShrink: 1 },

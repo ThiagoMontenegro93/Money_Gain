@@ -143,3 +143,16 @@ Pontos em que a especificação deixava margem e a escolha feita:
 56. Capital e lucro são repartidos igualmente em cada parcela (como na diária); atraso, multa diária, atraso longo,
     cobrança com um toque, negociação emergencial, painel e modo offline tratam como qualquer parcela fixa.
     Quitação antecipada cobra todas as parcelas restantes por padrão; não aceita amortização nem desconto de fidelidade.
+
+## Modo teste no aparelho (pedido de 09/12)
+57. Na tela do servidor do app há o botão **Usar só neste celular (modo teste)** (digitar "local" também liga). O
+    sistema passa a rodar dentro do app, sem servidor e sem internet: as mesmas rotas da API são respondidas por
+    `apps/app/src/local/server.ts`, com o mesmo motor de cálculo (`@lendcontrol/core`), e os dados ficam só no
+    aparelho (`lc.local.<tabela>`). Cada alteração é tudo-ou-nada, como uma transação.
+58. Na primeira entrada o modo cria o dono de teste (dono@teste.app / 12345678), um funcionário (func@teste.app /
+    12345678, com R$ 3.000 de capital) e 4 clientes de exemplo: parcela fixa acordada, parcelas com juros em atraso,
+    só juros com recibo aguardando aprovação e diária. O login e uma faixa no topo avisam que os dados ficam só no
+    celular; "Apagar dados de teste e recomeçar" zera tudo.
+59. Ficam desligados no modo teste (aviso "Disponível só com o servidor"): backup, e-mail, PDF, envio automático de
+    WhatsApp, documentos e fotos de comprovante. Para usar com a equipe, troque para o servidor em "Alterar servidor";
+    os dados do modo teste não vão junto.

@@ -88,7 +88,7 @@ jobs:
         run: |
           (cd ../api && pnpm prisma:seed > /dev/null)
           mkdir -p "$RUNNER_TEMP/telas"
-          for t in flow fase2 fase3 opcoes atraso-longo renegociacao offline offline-carteira cobranca-rapida diaria parcela-acordada responsive; do
+          for t in flow fase2 fase3 opcoes atraso-longo renegociacao offline offline-carteira cobranca-rapida diaria parcela-acordada modo-teste responsive; do
             echo "::group::$t"
             node "e2e/$t.js" "$RUNNER_TEMP/telas"
             echo "::endgroup::"

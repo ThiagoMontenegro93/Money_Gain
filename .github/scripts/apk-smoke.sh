@@ -32,4 +32,38 @@ adb exec-out screencap -p > "$OUT/tela-deitada.png"
 adb shell settings put system user_rotation 0; sleep 2
 adb logcat -d > "$OUT/logcat.txt"
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt" || ! adb shell pidof "$PKG" > /dev/null; then echo "::error::o app fechou ao girar a tela"; exit 1; fi
-echo "APK OK: instalou, abriu a tela de entrada e não fechou sozinho"
+
+# ---------- modo teste no aparelho (sem servidor) ----------
+dump() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/ui.xml" > /dev/null 2>&1; }
+# toca no centro do primeiro elemento cujo texto contém $1
+tap_text() {
+  dump
+  local b
+  b=$(python3 - "$1" "$OUT/ui.xml" <<'PY'
+import re, sys
+xml = open(sys.argv[2], encoding='utf-8', errors='ignore').read()
+for m in re.finditer(r'<node [^>]*>', xml):
+    n = m.group(0)
+    t = re.search(r' text="([^"]*)"', n); d = re.search(r'content-desc="([^"]*)"', n)
+    if sys.argv[1] in ((t.group(1) if t else '') + ' ' + (d.group(1) if d else '')):
+        x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
+        print((x1 + x2) // 2, (y1 + y2) // 2); break
+PY
+)
+  [[ -n "$b" ]] && adb shell input tap $b && return 0
+  return 1
+}
+wait_text() { for i in $(seq 1 "${2:-30}"); do sleep 2; dump; grep -q "$1" "$OUT/ui.xml" 2>/dev/null && return 0; done; return 1; }
+
+echo "==> modo teste: Usar só neste celular"
+if ! tap_text "Usar só neste celular"; then adb shell input swipe 500 1500 500 600 300; sleep 1; tap_text "Usar só neste celular" || { echo "::error::botão do modo teste não apareceu"; exit 1; }; fi
+wait_text "dados só neste celular" 15 || { echo "::error::aviso do modo teste não apareceu"; exit 1; }
+adb exec-out screencap -p > "$OUT/modo-teste-login.png"
+adb shell input keyevent 111 # fecha o teclado, se aberto
+tap_text "Entrar" || { echo "::error::botão Entrar não encontrado"; exit 1; }
+wait_text "Dashboard" 60 && grep -q "Modo teste" "$OUT/ui.xml" || { adb exec-out screencap -p > "$OUT/modo-teste-erro.png"; echo "::error::não entrou no modo teste"; exit 1; }
+sleep 3
+adb exec-out screencap -p > "$OUT/modo-teste-painel.png"
+adb logcat -d > "$OUT/logcat.txt"
+if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt" || ! adb shell pidof "$PKG" > /dev/null; then echo "::error::o app fechou no modo teste"; exit 1; fi
+echo "APK OK: instalou, abriu, entrou no modo teste (sem servidor) e não fechou sozinho"
