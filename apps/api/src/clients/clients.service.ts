@@ -435,7 +435,7 @@ export class ClientsService {
     if (body.kind === 'DISCOUNT') {
       const loan = await this.prisma.loan.findFirst({ where: { id: body.loanId, clientId: id, status: 'ATIVO' }, include: { installments: true } });
       if (!loan) throw new NotFoundException('Empréstimo ativo não encontrado');
-      if (loan.schedule === 'FLAT') throw new BadRequestException('Empréstimo com margem fixa (diária): para dar desconto use a negociação');
+      if (loan.schedule === 'FLAT' || loan.schedule === 'AGREED') throw new BadRequestException('Empréstimo com margem fixa (diária ou parcela acordada): para dar desconto use a negociação');
       const from = num(loan.interestRate);
       if (!(body.newRatePercent >= 0 && body.newRatePercent < from)) throw new BadRequestException('Nova taxa deve ser menor que a atual');
       const saldo = c(loan.saldoDevedor);

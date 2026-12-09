@@ -225,6 +225,8 @@ enum LoanType {
 enum LoanSchedule {
   PRICE
   FLAT
+  /// Parcela fixa acordada: valor e datas combinados com o cliente, sem taxa
+  AGREED
 }
 
 enum LongLateMode {
