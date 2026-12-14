@@ -11,6 +11,16 @@ if (existsSync(envPath)) {
   }
 }
 
+// Render (e similares) informam a URL pública do serviço: usada nos links de arquivos/PDF/backup
+if (!process.env.PUBLIC_API_ORIGIN && process.env.RENDER_EXTERNAL_URL) process.env.PUBLIC_API_ORIGIN = process.env.RENDER_EXTERNAL_URL;
+
+/** TRUST_PROXY: número de saltos (ex.: 1) ou lista de faixas confiáveis; padrão = redes internas. */
+function trustProxy(): string | number {
+  const v = (process.env.TRUST_PROXY ?? '').trim();
+  if (!v) return 'loopback, linklocal, uniquelocal';
+  return /^\d+$/.test(v) ? Number(v) : v;
+}
+
 async function bootstrap() {
   const { NestFactory } = await import('@nestjs/core');
   const { Logger } = await import('@nestjs/common');
@@ -20,7 +30,7 @@ async function bootstrap() {
 
   const app = await NestFactory.create(AppModule, { logger: ['log', 'warn', 'error'] });
   // atrás do Caddy/proxy da rede interna: usa o IP real do cliente (limite de tentativas de login)
-  app.getHttpAdapter().getInstance().set('trust proxy', 'loopback, linklocal, uniquelocal');
+  app.getHttpAdapter().getInstance().set('trust proxy', trustProxy());
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   const origins = (process.env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   app.enableCors({ origin: origins.length ? origins : true, credentials: false });
