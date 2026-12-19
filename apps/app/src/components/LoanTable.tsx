@@ -37,7 +37,7 @@ export function LoanTable({ loans, showClient = true, emptyText = 'Nenhum empré
     { key: 'code', title: 'Nº', width: 60, render: (l) => `#${l.code}` },
     ...(showClient ? [{ key: 'client', title: 'Cliente', flex: 2, minWidth: 150, render: (l: LoanSummary) => l.clientName }] : []),
     { key: 'lender', title: 'Funcionário', width: 120, render: (l) => l.lender?.name ?? '—' },
-    { key: 'type', title: 'Tipo', width: 170, minWidth: 100, render: (l) => `${LOAN_TYPE_LABEL[l.type] ?? l.type}` },
+    { key: 'type', title: 'Tipo', width: 170, minWidth: 100, render: (l) => (l.schedule === 'AGREED' ? 'Parcela acordada' : l.schedule === 'FLAT' ? 'Diária / margem fixa' : `${LOAN_TYPE_LABEL[l.type] ?? l.type}`) },
     { key: 'method', title: 'Taxa / Método', width: 130, render: (l) => rateLabel(l, METHOD_LABEL) },
     { key: 'principal', title: 'Principal', width: 120, align: 'right', render: (l) => brl(l.principalCents) },
     { key: 'saldo', title: 'Saldo devedor', width: 130, align: 'right', render: (l) => brl(l.saldoDevedorCents) },

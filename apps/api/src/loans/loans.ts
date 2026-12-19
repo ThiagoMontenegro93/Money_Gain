@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import {
   createLoanWithProjection,
+  isFixedMargin,
   CreateLoanInput,
   isValidISODate,
   LONG_LATE_DEFAULT_DAYS,
@@ -40,7 +41,9 @@ const loanBase = z.object({
   allowLateFee: z.boolean().optional(),
   ...longLateFields,
   /** Parcelas com margem fixa (ex.: diária): FLAT. Padrão PRICE. */
-  schedule: z.enum(['PRICE', 'FLAT']).optional(),
+  schedule: z.enum(['PRICE', 'FLAT', 'AGREED']).optional(),
+  /** AGREED (parcela fixa acordada): vencimento combinado de cada parcela. */
+  dueDates: z.array(isoDate).min(1).max(360).optional(),
   /** FLAT por valor de parcela (a margem é calculada). */
   installmentCents: z.number().int().positive().max(1_000_000_000).optional(),
   skipSundays: z.boolean().optional(),
@@ -152,7 +155,7 @@ export class LoansService {
     return {
       ...b,
       ...checkLongLate(pickLongLate(b, def)),
-      allowAmortization: b.schedule === 'FLAT' ? false : (b.allowAmortization ?? def.allowAmortization),
+      allowAmortization: isFixedMargin(b.schedule) ? false : (b.allowAmortization ?? def.allowAmortization),
       allowLateFee,
       multaDiaPercent: allowLateFee ? (b.multaDiaPercent ?? def.multaDiaPercent) : 0,
       skipSundays: b.skipSundays ?? (b.schedule === 'FLAT' ? def.flat.skipSundays : false),
@@ -166,7 +169,7 @@ export class LoansService {
     const loan = await this.findOrThrow(u, id);
     if (loan.status !== 'ATIVO' && loan.status !== 'PERDA') throw new BadRequestException('Empréstimo encerrado: opções não podem mais ser alteradas');
     const allowLateFee = b.allowLateFee ?? loan.allowLateFee;
-    if (loan.schedule === 'FLAT' && b.allowAmortization) throw new BadRequestException('Empréstimo com margem fixa não aceita amortização');
+    if (isFixedMargin(loan.schedule) && b.allowAmortization) throw new BadRequestException('Empréstimo com margem fixa não aceita amortização');
     const data = {
       allowAmortization: b.allowAmortization ?? loan.allowAmortization,
       allowLateFee,
@@ -290,7 +293,7 @@ export class LoansService {
         data: { userId: lenderId, type: 'SAIDA_EMPRESTIMO', amount: d(-b.principalCents), description: `Empréstimo #${l.code} liberado`, loanId: l.id },
       });
       await tx.client.updateMany({ where: { id: b.clientId, responsibleUserId: null }, data: { responsibleUserId: lenderId } });
-      await this.audit.log(u.id, 'CREATE', 'Loan', l.id, { principalCents: b.principalCents, lenderId, riskAcknowledged: !!b.riskAcknowledged, allowAmortization: b.allowAmortization, allowLateFee: b.allowLateFee, longLateMode: b.longLateMode, schedule: b.schedule ?? 'PRICE', marginPercent: created.loan.ratePercent }, tx);
+      await this.audit.log(u.id, 'CREATE', 'Loan', l.id, { principalCents: b.principalCents, lenderId, riskAcknowledged: !!b.riskAcknowledged, allowAmortization: b.allowAmortization, allowLateFee: b.allowLateFee, longLateMode: b.longLateMode, schedule: b.schedule ?? 'PRICE', marginPercent: created.loan.ratePercent, ...(b.schedule === 'AGREED' ? { installmentCents: b.installmentCents, dueDates: created.installments.map((i) => i.dueDate) } : {}) }, tx);
       return l;
     });
     await this.score.recompute(b.clientId);

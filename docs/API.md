@@ -102,7 +102,7 @@ interface CollectionAttemptDTO { id: string; date: string; type: string; result:
 ## Empréstimos
 | POST | /loans/preview | `CreateLoanBody` (sem clientId) → `{ installments: InstallmentView[], dueDate }` |
 | GET | /loans/credit-check?clientId= | `{ level, title, message }` |
-| POST | /loans | `CreateLoanBody` → `LoanDetail` (400 `CREDIT_BLOCKED` se bloqueado; 400 `RISK_NOT_ACKNOWLEDGED` se RUIM sem `riskAcknowledged: true`; 400 `INSUFFICIENT_CAPITAL` se a carteira do funcionário não cobre). Diária/margem fixa: `schedule: 'FLAT'` + `ratePercent` (margem % total) **ou** `installmentCents` (valor da parcela), `skipSundays`, `skipHolidays`, `flatFullPayoff` |
+| POST | /loans | `CreateLoanBody` → `LoanDetail` (400 `CREDIT_BLOCKED` se bloqueado; 400 `RISK_NOT_ACKNOWLEDGED` se RUIM sem `riskAcknowledged: true`; 400 `INSUFFICIENT_CAPITAL` se a carteira do funcionário não cobre). Diária/margem fixa: `schedule: 'FLAT'` + `ratePercent` (margem % total) **ou** `installmentCents` (valor da parcela), `skipSundays`, `skipHolidays`, `flatFullPayoff`. Parcela fixa acordada: `schedule: 'AGREED'` + `installmentCents` + `installmentsCount` + `dueDates` (uma data ISO por parcela, crescentes, depois da liberação); `ratePercent` é ignorado |
 | GET | /loans?clientId=&status=&lenderUserId= | `LoanSummary[]` |
 | GET | /loans/:id | `LoanDetail` |
 | GET | /loans/:id/quote?asOf=YYYY-MM-DD | `LoanQuote` (Simular Quitação) |

@@ -9,6 +9,8 @@ import { kvGet, kvRemove, kvSet } from './offline/kv';
  */
 const BUILD_DEFAULT = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000/api').replace(/\/+$/, '');
 const SERVER_KEY = 'lc.server.url';
+/** Modo teste: o "servidor" roda dentro do app e os dados ficam só neste aparelho. */
+export const LOCAL_URL = 'local://aparelho';
 
 let current = BUILD_DEFAULT;
 let configured = Platform.OS === 'web' || !/localhost|127\.0\.0\.1/.test(BUILD_DEFAULT);
@@ -18,6 +20,11 @@ export const SERVER_EDITABLE = Platform.OS !== 'web';
 
 export function getApiUrl(): string {
   return current;
+}
+
+/** true quando o app usa o modo teste (sem servidor, dados só no aparelho). */
+export function isLocalMode(): boolean {
+  return current === LOCAL_URL;
 }
 
 /** false enquanto o app nativo ainda aponta para um padrão inútil no celular (localhost). */
@@ -46,8 +53,13 @@ export function normalizeApiUrl(input: string): string | null {
 
 /** Carrega o servidor salvo no aparelho (chamar antes da primeira requisição). */
 export async function loadApiUrl(): Promise<string> {
-  if (!SERVER_EDITABLE) return current;
   const saved = await kvGet(SERVER_KEY);
+  if (saved === LOCAL_URL) {
+    current = LOCAL_URL;
+    configured = true;
+    return current;
+  }
+  if (!SERVER_EDITABLE) return current;
   const norm = saved ? normalizeApiUrl(saved) : null;
   if (norm) {
     current = norm;
@@ -70,6 +82,7 @@ export async function resetApiUrl(): Promise<void> {
 
 /** Testa se o endereço responde como uma API do LendControl (GET /health). */
 export async function probeApiUrl(url: string, timeoutMs = 15000): Promise<{ ok: boolean; message: string }> {
+  if (url === LOCAL_URL) return { ok: true, message: 'Modo teste neste aparelho.' };
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   try {

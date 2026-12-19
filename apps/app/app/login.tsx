@@ -4,7 +4,9 @@ import { Redirect } from 'expo-router';
 import { errorMessage } from '@/api/http';
 import { useAuth } from '@/auth/AuthContext';
 import { Button, InlineError, Input } from '@/components/ui';
-import { getApiUrl, isServerConfigured, normalizeApiUrl, probeApiUrl, saveApiUrl, SERVER_EDITABLE } from '@/config';
+import { getApiUrl, isLocalMode, isServerConfigured, LOCAL_URL, normalizeApiUrl, probeApiUrl, saveApiUrl, SERVER_EDITABLE } from '@/config';
+import { wipeDb } from '@/local/db';
+import { TEST_OPERATOR, TEST_OWNER } from '@/local/seed';
 import { clearCache } from '@/offline/cache';
 import { colors } from '@/theme';
 
@@ -22,6 +24,8 @@ export default function Login() {
   const [serverBusy, setServerBusy] = useState(false);
   const [serverErr, setServerErr] = useState<string | null>(null);
   const [serverOk, setServerOk] = useState<string | null>(null);
+  const [wipeArmed, setWipeArmed] = useState(false);
+  const [wipeMsg, setWipeMsg] = useState<string | null>(null);
 
   // o servidor salvo no aparelho é lido junto com a sessão (AuthProvider)
   useEffect(() => {
@@ -54,7 +58,33 @@ export default function Login() {
     setEditing(true);
   };
 
+  /** Modo teste: o sistema roda dentro do app, sem servidor; os dados ficam só neste aparelho. */
+  const useLocal = async () => {
+    if (getApiUrl() !== LOCAL_URL) await clearCache();
+    await saveApiUrl(LOCAL_URL);
+    setApiUrlState(LOCAL_URL);
+    setServerErr(null);
+    setServerOk('Modo teste ligado: os dados ficam só neste celular.');
+    setEditing(false);
+    setErr(null);
+    setEmail(TEST_OWNER.email);
+    setPassword(TEST_OWNER.password);
+  };
+
+  const wipeLocal = async () => {
+    if (!wipeArmed) {
+      setWipeArmed(true);
+      setWipeMsg('Toque de novo para apagar todos os dados de teste deste celular.');
+      return;
+    }
+    await wipeDb();
+    await clearCache();
+    setWipeArmed(false);
+    setWipeMsg('Dados de teste apagados. Ao entrar, o sistema começa de novo com os exemplos.');
+  };
+
   const saveServer = async () => {
+    if (/^\s*(local|teste|modo teste|aparelho|celular)\s*$/i.test(server)) return useLocal();
     const url = normalizeApiUrl(server);
     if (!url) return setServerErr('Endereço inválido. Ex.: 192.168.0.10:3000 ou https://seu-dominio.com/api');
     setServerBusy(true);
@@ -80,7 +110,7 @@ export default function Login() {
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.card}>
           <Text style={styles.logo}>LendControl <Text style={{ color: colors.primary }}>PRO</Text></Text>
-          <Text style={styles.ver}>V6.5 · Controle de empréstimos com re-empréstimo</Text>
+          <Text style={styles.ver}>V6.8 · Controle de empréstimos com re-empréstimo</Text>
 
           {showServerForm ? (
             <View testID="server-form" style={styles.serverBox}>
@@ -94,10 +124,31 @@ export default function Login() {
                 <Button testID="server-save" title="Testar e salvar" loading={serverBusy} onPress={saveServer} style={{ flex: 1 }} />
                 {isServerConfigured() ? <Button title="Cancelar" variant="ghost" onPress={() => setEditing(false)} /> : null}
               </View>
+              <View style={styles.orRow}>
+                <View style={styles.orLine} />
+                <Text style={styles.orText}>ou, sem servidor</Text>
+                <View style={styles.orLine} />
+              </View>
+              <Button testID="server-local" title="Usar só neste celular (modo teste)" variant="secondary" onPress={useLocal} full />
+              <Text style={styles.serverHelp}>
+                O sistema roda dentro do app, sem servidor e sem internet. Os dados ficam só neste celular: não aparecem em outro aparelho e somem se o app for desinstalado. Depois você pode trocar para o servidor.
+              </Text>
             </View>
           ) : (
             <>
               {serverOk ? <Text testID="server-ok" style={styles.ok}>{serverOk}</Text> : null}
+              {isLocalMode() ? (
+                <View testID="local-notice" style={styles.localBox}>
+                  <Text style={styles.localTitle}>Modo teste · dados só neste celular</Text>
+                  <Text style={styles.localText}>
+                    Nada vai para servidor. Dono: {TEST_OWNER.email} · senha {TEST_OWNER.password}. Funcionário: {TEST_OPERATOR.email} · mesma senha. Já vem com clientes de exemplo.
+                  </Text>
+                  <Pressable testID="local-wipe" onPress={wipeLocal} accessibilityRole="button">
+                    <Text style={styles.wipe}>{wipeArmed ? 'Confirmar: apagar dados de teste' : 'Apagar dados de teste e recomeçar'}</Text>
+                  </Pressable>
+                  {wipeMsg ? <Text style={styles.localText}>{wipeMsg}</Text> : null}
+                </View>
+              ) : null}
               <Input testID="login-email" label="E-mail" required value={email} onChangeText={setEmail} placeholder="seu@email.com" keyboardType="email-address" autoCapitalize="none" autoFocus={Platform.OS === 'web'} />
               <Input testID="login-password" label="Senha" required value={password} onChangeText={setPassword} secure placeholder="Sua senha" onSubmitEditing={submit} autoCapitalize="none" />
               <InlineError message={err} />
@@ -107,11 +158,11 @@ export default function Login() {
 
           {SERVER_EDITABLE && !showServerForm ? (
             <Pressable testID="server-change" onPress={openServer} style={styles.serverLink} accessibilityRole="button">
-              <Text style={styles.api}>Servidor: {apiUrl}</Text>
+              <Text style={styles.api}>Servidor: {isLocalMode() ? 'modo teste (neste celular)' : apiUrl}</Text>
               <Text style={styles.change}>Alterar servidor</Text>
             </Pressable>
           ) : !SERVER_EDITABLE ? (
-            <Text style={styles.api}>API: {apiUrl}</Text>
+            <Text style={styles.api}>API: {isLocalMode() ? 'modo teste (neste aparelho)' : apiUrl}</Text>
           ) : null}
         </View>
       </ScrollView>
@@ -131,5 +182,12 @@ const styles = StyleSheet.create({
   serverHelp: { color: colors.textMuted, fontSize: 13, lineHeight: 19, marginBottom: 10 },
   serverLink: { alignItems: 'center' },
   change: { color: colors.primary, fontSize: 13, fontWeight: '700', marginTop: 4, paddingVertical: 6 },
+  orRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 18, marginBottom: 10 },
+  orLine: { flex: 1, height: 1, backgroundColor: colors.border },
+  orText: { color: colors.textDim, fontSize: 12, fontWeight: '700' },
+  localBox: { backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.warning, borderRadius: 10, padding: 12, marginBottom: 14, gap: 6 },
+  localTitle: { color: colors.warning, fontWeight: '800', fontSize: 14 },
+  localText: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
+  wipe: { color: colors.danger, fontSize: 12, fontWeight: '700', paddingVertical: 4 },
   ok: { color: colors.success, fontSize: 13, fontWeight: '700', textAlign: 'center', marginBottom: 12 },
 });

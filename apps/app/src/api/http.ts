@@ -1,4 +1,5 @@
-import { getApiUrl } from '../config';
+import { getApiUrl, isLocalMode } from '../config';
+import { LocalError, localRequest } from '../local/server';
 import { cacheRead, cacheReadFiltered, cacheWrite, isCacheable } from '../offline/cache';
 import { noteCacheServed, noteNetworkFail, noteNetworkOk } from '../offline/state';
 
@@ -72,6 +73,7 @@ export interface RequestOpts {
 
 /** Leitura com cache offline: rede primeiro; se a rede falhar, serve a última resposta guardada. */
 export async function request<T>(method: string, path: string, opts: RequestOpts = {}): Promise<T> {
+  if (isLocalMode()) return sendLocal<T>(method, path, opts);
   const full = `${path}${buildQuery(opts.query)}`;
   if (method !== 'GET' || !isCacheable(full)) return send<T>(method, path, opts);
   try {
@@ -84,6 +86,22 @@ export async function request<T>(method: string, path: string, opts: RequestOpts
     if (!hit) throw e;
     noteCacheServed(hit.t);
     return hit.d;
+  }
+}
+
+/** Modo teste: responde de dentro do app, com os dados guardados no aparelho. */
+async function sendLocal<T>(method: string, path: string, opts: RequestOpts): Promise<T> {
+  try {
+    const out = await localRequest(method, path, opts.query, opts.body, authToken);
+    noteNetworkOk();
+    // cópia, para a tela não alterar o "banco" sem querer
+    return (out === undefined ? null : JSON.parse(JSON.stringify(out))) as T;
+  } catch (e) {
+    if (e instanceof LocalError) {
+      if (e.status === 401 && authToken && onUnauthorized && path === '/auth/me') onUnauthorized();
+      throw new ApiError(e.status, e.message, e.code);
+    }
+    throw new ApiError(500, `Erro no modo teste: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
@@ -136,6 +154,7 @@ export const http = {
 
 /** Baixa um arquivo autenticado (ex.: PDF) como Blob. */
 export async function fetchBlob(path: string, init: { method?: string; body?: unknown } = {}): Promise<Blob> {
+  if (isLocalMode()) throw new ApiError(400, 'PDF disponível só com o servidor. No modo teste (dados só neste celular) esta função fica desligada.', 'SERVER_ONLY');
   const headers: Record<string, string> = {};
   if (authToken) headers.Authorization = `Bearer ${authToken}`;
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
