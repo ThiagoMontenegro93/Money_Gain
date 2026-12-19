@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { agreedDueDates, brDateToISO, createLoanWithProjection, dueDateFor, flatSchedule, isoToBR, LoanMethod, LoanType, METHOD_LABEL, todayISO, viewInstallment, type CreateLoanInput } from '@lendcontrol/core';
+import { agreedDueDates, brDateToISO, chargePeriod, createLoanWithProjection, describeChargePeriod, scheduleDueDates, dueDateFor, flatSchedule, isoToBR, LoanMethod, LoanType, METHOD_LABEL, todayISO, viewInstallment, type CreateLoanInput } from '@lendcontrol/core';
 import { api } from '@/api';
 import { ApiError, errorMessage } from '@/api/http';
 import type { ClientListItem, CreateLoanBody, CreditLock, LoanPreview } from '@/api/types';
@@ -183,6 +183,13 @@ export default function NewLoan() {
     const f = flatSchedule(principal, countN, flatBy === 'VALUE' ? { installmentCents: flatValue! } : { marginPercent: rateN! });
     return { ...f, per: f.rows[0].principal + f.rows[0].interest, profitPer: f.rows[0].interest };
   }, [isFlat, principal, countN, flatBy, flatValue, rateN]);
+  /** Diária: valor que o cliente pega + quantidade de dias (com o período do 1º ao último vencimento). */
+  const isDaily = isFlat && method === 'DAILY';
+  const dailyPeriod = useMemo(() => {
+    if (!isFlat || !releaseISO || countN < 1 || countN > 360) return null;
+    return chargePeriod(scheduleDueDates(releaseISO, method, countN, { skipSundays, skipHolidays }));
+  }, [isFlat, releaseISO, countN, method, skipSundays, skipHolidays]);
+  const periodText = dailyPeriod ? describeChargePeriod(dailyPeriod) : '';
   const flatLabel = flatCalc ? `Margem ${decimalText(flatCalc.marginPercent)}% · ${countN}× ${brl(flatCalc.per)} (${METHOD_LABEL[method].toLowerCase()})` : '';
 
   const termsError = (): string | null => {
@@ -348,7 +355,7 @@ export default function NewLoan() {
       {step === 2 && (
         <Card title="2. Condições">
           <Stack row={isDesktop} style={styles.row}>
-            <MoneyInput testID="principal" label="Valor principal" required big value={principal} onChange={setPrincipal} style={{ flex: 1 }} />
+            <MoneyInput testID="principal" label={isDaily ? 'Valor que o cliente vai pegar' : 'Valor principal'} required big value={principal} onChange={setPrincipal} style={{ flex: 1 }} />
             {isAgreed ? (
               <MoneyInput testID="agreed-value" label="Valor de cada parcela" required value={agreedValue} onChange={setAgreedValue} style={{ flex: 1 }} hint={agreedCalc ? `total ${brl(agreedCalc.totalCents)} · lucro ${brl(agreedCalc.profitCents)}` : 'valor combinado com o cliente'} />
             ) : !isFlat ? (
@@ -378,7 +385,7 @@ export default function NewLoan() {
             </View>
           ) : null}
           <Stack row={isDesktop} style={styles.row}>
-            {type !== 'INTEREST_ONLY' ? <Input testID="count" label="Nº de parcelas" required mask="digits" value={count} onChangeText={setCount} style={{ flex: 1 }} /> : null}
+            {type !== 'INTEREST_ONLY' ? <Input testID="count" label={isDaily ? 'Quantidade de dias' : 'Nº de parcelas'} required mask="digits" value={count} onChangeText={setCount} style={{ flex: 1 }} hint={isFlat && periodText ? periodText : undefined} /> : null}
             <Input testID="release" label="Data de liberação" required mask="date" value={release} onChangeText={setRelease} placeholder="dd/mm/aaaa" style={{ flex: 1 }} error={release.length === 10 && !releaseISO ? 'Data inválida' : null} />
             <Input label="Observações" value={notes} onChangeText={setNotes} placeholder="Opcional" style={{ flex: 2 }} />
           </Stack>
@@ -424,7 +431,7 @@ export default function NewLoan() {
             <Notice
               testID="flat-notice"
               tone="info"
-              text={`${flatCalc ? `${flatLabel}. Lucro de ${brl(flatCalc.profitPer)} em cada parcela. ` : ''}A margem é fixa: o lucro é dividido igualmente nas parcelas, que começam no dia seguinte ao empréstimo (diária) ou no próximo período. Não aceita amortização.`}
+              text={`${isDaily && principal ? `Cliente pega ${brl(principal)}${periodText ? ` e paga em ${periodText}` : ''}. ` : ''}${flatCalc ? `${flatLabel}. Lucro de ${brl(flatCalc.profitPer)} em cada parcela. ` : ''}A margem é fixa: o lucro é dividido igualmente nas parcelas, que começam no dia seguinte ao empréstimo (diária) ou no próximo período. Não aceita amortização.`}
             />
           ) : (
             <Notice tone="info" text="Tabela Price: parcelas fixas com juros sobre o saldo devedor." />
@@ -442,7 +449,7 @@ export default function NewLoan() {
             <View style={styles.kvRow}>
               <KV k="Cliente" v={client?.fullName ?? '—'} />
               <KV k="Funcionário" v={lender?.name ?? '—'} />
-              <KV k="Principal" v={brl(principal)} />
+              <KV k={isDaily ? 'Valor que pegou' : 'Principal'} v={brl(principal)} />
               {isAgreed ? <KV k="Parcela acordada" v={agreedCalc ? `${count}× ${brl(agreedValue)} · lucro ${brl(agreedCalc.profitCents)} (${decimalText(agreedCalc.marginPercent)}%)` : '—'} /> : isFlat ? <KV k="Margem" v={flatCalc ? `${decimalText(flatCalc.marginPercent)}% (lucro ${brl(flatCalc.profitCents)})` : '—'} /> : <KV k="Taxa" v={`${rate}% ${METHOD_LABEL[method]}`} />}
               <KV k="Multa diária" v={allowFee ? `${fine}% ao dia` : 'Não cobra'} />
               <KV k="Amortização" v={allowAmort && !isFlat && !isAgreed ? 'Aceita' : 'Não aceita'} />
@@ -450,7 +457,7 @@ export default function NewLoan() {
               {isFlat || isAgreed ? <KV k="Quitação antecipada" v={fullPayoff ? 'Todas as parcelas restantes' : 'Só o capital restante'} /> : null}
               <KV k="Atraso longo" v={'value' in longLateParsed ? describeLongLate(longLateParsed.value) : '—'} />
               <KV k="Tipo" v={TYPES.find((t) => t.value === type)!.label} />
-              {type !== 'INTEREST_ONLY' ? <KV k="Parcelas" v={count} /> : null}
+              {type !== 'INTEREST_ONLY' ? <KV k={isDaily ? 'Quantidade de dias' : 'Parcelas'} v={isFlat && periodText ? periodText : count} /> : null}
               <KV k="Liberação" v={release} />
               {preview ? <KV k="Vencimento final" v={dateBR(preview.dueDate)} /> : null}
               {preview ? <KV k={isFlat || isAgreed ? 'Lucro previsto' : 'Juros previstos'} v={brl(totalInterest)} /> : null}

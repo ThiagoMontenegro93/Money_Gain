@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { brDateToISO, isoToBR, LoanMethod, LoanQuote, METHOD_LABEL, todayISO } from '@lendcontrol/core';
+import { brDateToISO, chargePeriod, describeChargePeriod, isoToBR, LoanMethod, LoanQuote, METHOD_LABEL, todayISO } from '@lendcontrol/core';
 import { api } from '@/api';
 import { errorMessage } from '@/api/http';
 import type { LoanDetail, PaymentType } from '@/api/types';
@@ -102,6 +102,10 @@ export default function LoanDetailScreen() {
   if (loading && !loan) return <Loading />;
   if (error && !loan) return <ErrorState message={error} onRetry={reload} />;
   if (!loan) return null;
+  /** Diária: valor que o cliente pegou + quantidade de dias, do 1º ao último vencimento combinado. */
+  const flatPeriod = loan.schedule === 'FLAT'
+    ? chargePeriod((loan.installments ?? []).filter((i) => i.type === 'PARCELA_FIXA').sort((a, b) => a.number - b.number).map((i) => i.dueDate.slice(0, 10)))
+    : null;
 
   const active = loan.status === 'ATIVO' || loan.status === 'PERDA';
   const changeOptions = async (b: Parameters<typeof api.loans.options>[1], msg: string) => {
@@ -230,6 +234,7 @@ export default function LoanDetailScreen() {
             <KV k="Liberação" v={dateBR(loan.releaseDate)} />
             <KV k="Vencimento" v={dateBR(loan.dueDate)} />
             {loan.installmentsCount ? <KV k="Parcelas" v={String(loan.installmentsCount)} /> : null}
+            {loan.schedule === 'FLAT' && flatPeriod ? <KV k={loan.method === 'DAILY' ? 'Valor que pegou / dias' : 'Valor que pegou / período'} v={<Text testID="flat-period" style={{ color: colors.text, fontWeight: '700' }}>{`${brl(loan.principalCents)} · ${describeChargePeriod(flatPeriod)}`}</Text>} /> : null}
             <KV k="Dias sem pagar" v={String(loan.diasSemPagar)} />
             <KV k="Multa por atraso" v={loan.allowLateFee ? `${loan.multaDiaPercent}% ao dia` : 'Não cobra'} />
             <KV k="Amortização" v={loan.allowAmortization ? 'Aceita' : 'Não aceita'} />

@@ -1,5 +1,6 @@
 /** Empréstimo na diária / margem fixa: margem % ou valor da parcela, dias de cobrança e padrão em Configurações. */
 import { beforeAll, describe, expect, it } from 'vitest';
+import { todayISO } from '@lendcontrol/core';
 
 const API = process.env.API_URL ?? 'http://localhost:3000/api';
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -32,20 +33,20 @@ describe('Diária com margem fixa', () => {
   });
 
   it('por valor da parcela (1000 em 4 × 500) grava a margem equivalente de 100% e não aceita amortização', async () => {
-    const loan = await ok(owner, 'POST', '/loans', { clientId, type: 'FIXED_INSTALLMENT', schedule: 'FLAT', method: 'WEEKLY', principalCents: 100000, ratePercent: 0, installmentCents: 50000, releaseDate: new Date().toISOString().slice(0, 10), installmentsCount: 4, allowLateFee: false, riskAcknowledged: true });
+    const loan = await ok(owner, 'POST', '/loans', { clientId, type: 'FIXED_INSTALLMENT', schedule: 'FLAT', method: 'WEEKLY', principalCents: 100000, ratePercent: 0, installmentCents: 50000, releaseDate: todayISO(), installmentsCount: 4, allowLateFee: false, riskAcknowledged: true });
     expect(loan).toMatchObject({ schedule: 'FLAT', ratePercent: 100, allowAmortization: false });
     expect(loan.installments.map((i: Json) => [i.principalCents, i.interestCents])).toEqual(Array(4).fill([25000, 25000]));
     // quitação antecipada (padrão): cobra as 4 parcelas com a margem
     expect(loan.quote.payoff.amountCents).toBe(200000);
     // paga 1 parcela: lucro de 250 entra como juros
-    const p = await ok(owner, 'POST', '/payments', { loanId: loan.id, type: 'PARCELA', amountCents: 50000, paidAt: new Date().toISOString().slice(0, 10) });
+    const p = await ok(owner, 'POST', '/payments', { loanId: loan.id, type: 'PARCELA', amountCents: 50000, paidAt: todayISO() });
     expect(p.status).toBe('AGUARDANDO_APROVACAO');
     const ap = await ok(owner, 'POST', `/payments/${p.id}/approve`, { password: 'Lend@2026' });
     expect(ap.status).toBe('APROVADO');
     const after = await ok(owner, 'GET', `/loans/${loan.id}`);
     expect(after.saldoDevedorCents).toBe(75000);
     expect(after.quote.payoff.amountCents).toBe(150000);
-    const am = await call(owner, 'POST', '/payments', { loanId: loan.id, type: 'AMORTIZACAO', amountCents: 10000, paidAt: new Date().toISOString().slice(0, 10) });
+    const am = await call(owner, 'POST', '/payments', { loanId: loan.id, type: 'AMORTIZACAO', amountCents: 10000, paidAt: todayISO() });
     expect(am.status).toBe(400);
     expect((await call(owner, 'PATCH', `/loans/${loan.id}/options`, { allowAmortization: true })).status).toBe(400);
   });
