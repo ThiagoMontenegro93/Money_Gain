@@ -450,7 +450,7 @@ const DEFAULT_WA = { enabled: false, provider: 'LINK', baseUrl: '', instance: ''
 const routes: [string, RegExp, Handler][] = [];
 const on = (method: string, path: string, h: Handler) => routes.push([method, new RegExp('^' + path.replace(/:\w+/g, '([^/]+)') + '$'), h]);
 
-on('GET', '/health', () => ({ status: 'ok', db: true, redis: 'off', version: '6.8.0-aparelho', time: nowIso(), today: today() }));
+on('GET', '/health', () => ({ status: 'ok', db: true, redis: 'off', version: '6.9.0-aparelho', time: nowIso(), today: today() }));
 
 on('POST', '/auth/login', (c) => {
   const email = String(c.b.email ?? '').toLowerCase().trim();
