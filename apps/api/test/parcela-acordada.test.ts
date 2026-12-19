@@ -1,5 +1,6 @@
 /** Parcela fixa acordada: valor de cada parcela e datas combinadas, sem taxa (lucro = total - emprestado). */
 import { beforeAll, describe, expect, it } from 'vitest';
+import { todayISO } from '@lendcontrol/core';
 
 const API = process.env.API_URL ?? 'http://localhost:3000/api';
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -16,7 +17,7 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00
 
 let owner: string;
 let clientId: string;
-const today = new Date().toISOString().slice(0, 10);
+const today = todayISO();
 beforeAll(async () => {
   owner = (await ok(null, 'POST', '/auth/login', { email: 'thiago@lendcontrol.app', password: 'Lend@2026' })).accessToken;
   clientId = (await ok(owner, 'GET', '/clients?classificacao=BOM')).items[0].id;
