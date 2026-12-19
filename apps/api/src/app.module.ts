@@ -12,6 +12,7 @@ import { ClientsController } from './clients/clients.controller';
 import { ClientsService } from './clients/clients.service';
 import { ScoreService } from './clients/score.service';
 import { DashboardController, DashboardService } from './dashboard/dashboard';
+import { MetricsController, MetricsService } from './dashboard/metrics';
 import { FilesController, FilesService } from './files/files';
 import { JobsController, JobsService } from './jobs/jobs';
 import { LoansController, LoansService } from './loans/loans';
@@ -47,6 +48,7 @@ if (jwtSecret.length < 32) throw new Error('JWT_SECRET deve ter ao menos 32 cara
     WalletsController,
     FilesController,
     DashboardController,
+    MetricsController,
     JobsController,
     MessagingController,
     DocumentsController,
@@ -66,6 +68,7 @@ if (jwtSecret.length < 32) throw new Error('JWT_SECRET deve ter ao menos 32 cara
     WalletsService,
     FilesService,
     DashboardService,
+    MetricsService,
     JobsService,
     SettingsService,
     MessagingService,
