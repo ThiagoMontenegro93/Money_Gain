@@ -46,6 +46,7 @@ export default function Dashboard() {
       refreshing={loading && !!d}
       actions={
         <>
+          <Button title="Métricas" icon="📈" variant="secondary" onPress={() => router.push('/metrics')} />
           <Button title="Novo Cliente" icon="➕" variant="secondary" onPress={() => router.push('/clients/new')} />
           <Button title="Novo Empréstimo" icon="💸" onPress={() => router.push('/loans/new')} />
         </>

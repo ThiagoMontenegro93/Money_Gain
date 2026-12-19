@@ -24,6 +24,7 @@ function useNav(): NavItem[] {
   const op = user?.role === 'OPERATOR';
   return [
     { href: '/', label: 'Dashboard', short: 'Início', icon: '📊', match: (p) => p === '/' },
+    { href: '/metrics', label: 'Métricas do negócio', short: 'Métricas', icon: '📈', match: (p) => p.startsWith('/metrics') },
     { href: '/clients', label: 'Clientes', short: 'Clientes', icon: '👥', match: (p) => p.startsWith('/clients') },
     { href: '/loans', label: 'Empréstimos', short: 'Empréstimos', icon: '💰', match: (p) => p.startsWith('/loans') },
     { href: '/approvals', label: op ? 'Meus Lançamentos' : 'Aprovações', short: op ? 'Lançamentos' : 'Aprovações', icon: '✅', match: (p) => p.startsWith('/approvals') },
@@ -155,13 +156,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const tabs = nav.filter((n) => n.href !== '/settings');
+  // no celular: Métricas fica no topo (📈) para a barra inferior não passar de 5 abas
+  const tabs = nav.filter((n) => n.href !== '/settings' && n.href !== '/metrics');
   return (
     <View style={[styles.root, { flexDirection: 'column' }]}>
       <View style={[styles.mHeader, { paddingTop: insets.top + 8 }]}>
         <Text style={styles.brandTitle}>LendControl <Text style={{ color: colors.primary }}>PRO</Text></Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Notifications />
+          <Pressable testID="m-metrics" onPress={() => router.push('/metrics')}>
+            <Text style={{ fontSize: 20 }}>📈</Text>
+          </Pressable>
           <Pressable onPress={() => router.push('/settings')}>
             <Text style={{ fontSize: 20 }}>⚙️</Text>
           </Pressable>

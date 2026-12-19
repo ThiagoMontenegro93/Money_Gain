@@ -20,6 +20,7 @@ export const api = {
     unlock: (id: string) => http.post<T.UserDTO>(`/users/${enc(id)}/unlock`),
   },
   dashboard: () => http.get<T.DashboardDTO>('/dashboard'),
+  metrics: (months: number) => http.get<T.MetricsDTO>('/dashboard/metrics', { months }),
   clients: {
     list: (q: { search?: string; classificacao?: string; overdue?: boolean; responsibleUserId?: string; status?: string } = {}) =>
       http.get<T.ClientListResponse>('/clients', q),

@@ -9,3 +9,4 @@ export * from './whatsappParser';
 export * from './messaging';
 export * from './renegotiation';
 export * from './simulation';
+export * from './metrics';

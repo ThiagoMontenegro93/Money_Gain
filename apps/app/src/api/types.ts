@@ -368,6 +368,82 @@ export interface DashboardDTO {
   upcoming: { loanId: string; clientName: string; dueDate: string; valueCents: number; number: number }[];
 }
 
+export interface MetricsClientRow {
+  clientId: string;
+  name: string;
+  emprestadoCents: number;
+  recebidoCents: number;
+  lucroCents: number;
+  perdaCents: number;
+  naRuaCents: number;
+  atrasadoCents: number;
+  maxDiasAtraso: number;
+  loans: number;
+  resultadoCents: number;
+  retornoPercent: number | null;
+}
+export interface MetricsMonthRow {
+  month: string;
+  recebidoCents: number;
+  principalCents: number;
+  lucroCents: number;
+  comissaoCents: number;
+  emprestadoCents: number;
+  perdaCents: number;
+  novosEmprestimos: number;
+}
+export interface MetricsDTO {
+  asOf: string;
+  months: number;
+  scope: 'TODOS' | 'MINHA_CARTEIRA';
+  resumo: {
+    capitalNaRuaCents: number;
+    previstoReceberCents: number;
+    lucroAReceberCents: number;
+    previsto30DiasCents: number;
+    lucroRealizadoCents: number;
+    lucroBrutoCents: number;
+    comissaoCents: number;
+    perdasCents: number;
+    perdasRenegociacaoCents: number;
+    perdasEmprestimosPerdaCents: number;
+    descontoRenegociacaoCents: number;
+    resultadoCents: number;
+    recebidoTotalCents: number;
+    emprestadoTotalCents: number;
+    recebidoMesCents: number;
+    lucroMesCents: number;
+    mediaRecebidoMesCents: number;
+    mediaLucroMesCents: number;
+    periodoRecebidoCents: number;
+    periodoLucroCents: number;
+    periodoEmprestadoCents: number;
+    periodoPerdaCents: number;
+  };
+  atraso: {
+    valorAtrasadoCents: number;
+    principalAtrasadoCents: number;
+    capitalExpostoCents: number;
+    emprestimos: number;
+    clientes: number;
+    inadimplenciaPercent: number | null;
+    aging: { key: string; label: string; valorCents: number; parcelas: number }[];
+  };
+  indicadores: {
+    emprestimosAtivos: number;
+    emprestimosLiberados: number;
+    ticketMedioCents: number;
+    retornoSobreEmprestadoPercent: number | null;
+    rendimentoMensalPercent: number | null;
+    perdaSobreEmprestadoPercent: number | null;
+  };
+  mensal: MetricsMonthRow[];
+  previsao: { month: string; valorCents: number }[];
+  clientes: { maisLucro: MetricsClientRow[]; prejuizo: MetricsClientRow[]; emRisco: MetricsClientRow[]; total: number };
+  funcionarios: { userId: string; name: string; naRuaCents: number; lucroCents: number; atrasadoCents: number; emprestadoCents: number; loansAtivos: number }[];
+  modalidades: { label: string; naRuaCents: number; lucroCents: number; emprestadoCents: number; loans: number }[];
+}
+
 // ---------------------------------------------------------------------------
 // Fase 2: usuários, WhatsApp, documentos e comprovantes
 // ---------------------------------------------------------------------------

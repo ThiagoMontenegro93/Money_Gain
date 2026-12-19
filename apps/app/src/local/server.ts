@@ -7,6 +7,7 @@
 import {
   addDays,
   collectionStrategies,
+  computeBusinessMetrics,
   computeScore,
   createLoanWithProjection,
   DEFAULT_QUICK_TEMPLATES,
@@ -563,6 +564,39 @@ on('GET', '/dashboard', (c) => {
     topPiores: all.filter((x) => x.classificacao === 'PERDA' || x.classificacao === 'RUIM' || (x.classificacao === 'REGULAR' && x.overdueCount > 0)).sort((a, b) => a.score - b.score || b.emAbertoCents - a.emAbertoCents).slice(0, 5),
     upcoming: upcoming.slice(0, 20),
   };
+});
+on('GET', '/dashboard/metrics', (c) => {
+  const u = need(c);
+  const t = c.t;
+  const admin = isAdmin(u);
+  const loans = t.loans.filter((l) => l.status !== 'CANCELADO' && (admin || l.lenderUserId === u.id));
+  const mine = new Set(loans.map((l) => l.id));
+  return computeBusinessMetrics({
+    asOf: today(),
+    months: Number(c.q.months),
+    admin,
+    loans: loans.map((l) => ({
+      id: l.id,
+      clientId: l.clientId,
+      clientName: t.clients.find((x) => x.id === l.clientId)?.form.fullName ?? '—',
+      lenderId: l.lenderUserId,
+      lenderName: t.users.find((x) => x.id === l.lenderUserId)?.name ?? '—',
+      principalCents: l.principalCents,
+      saldoDevedorCents: l.saldoDevedorCents,
+      status: l.status,
+      isProjection: l.isProjection,
+      releaseDate: l.releaseDate,
+      method: l.method,
+      type: l.type,
+      schedule: l.schedule,
+      engine: engineLoan(l),
+      installments: l.installments,
+    })),
+    payments: t.payments
+      .filter((p) => p.status === 'APROVADO' && p.allocation && mine.has(p.loanId))
+      .map((p) => ({ loanId: p.loanId, paidAt: p.paidAt, valueCents: p.valueCents, principalCents: p.allocation!.principalCents, interestCents: p.allocation!.interestCents, fineCents: p.allocation!.fineCents, extraCents: p.allocation!.extraCents, commissionCents: p.allocation!.commissionCents })),
+    renegotiations: t.renegotiations.filter((r) => mine.has(r.oldLoanId)).map((r) => ({ oldLoanId: r.oldLoanId, writeOffCents: r.writeOffCents, discountCents: r.discountCents, date: todayISO(new Date(r.createdAt)) })),
+  });
 });
 on('GET', '/notifications', (c) => {
   const u = need(c);
