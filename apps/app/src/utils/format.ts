@@ -102,3 +102,9 @@ export const WA_PROVIDER_LABEL: Record<string, string> = {
   META: 'Meta Cloud API (oficial)',
   LINK: 'Só link wa.me (manual)',
 };
+
+/** "10% Mensal" ou, na diária/margem fixa, "Margem 30% · Diária". */
+export function rateLabel(l: { ratePercent: number; method: string; schedule?: string | null }, methodLabel: Record<string, string>): string {
+  const m = methodLabel[l.method] ?? l.method;
+  return l.schedule === 'FLAT' ? `Margem ${String(l.ratePercent).replace('.', ',')}% · ${m}` : `${l.ratePercent}% ${m}`;
+}

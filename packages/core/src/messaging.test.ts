@@ -21,3 +21,21 @@ describe('mensagens', () => {
     expect(msUntilWindow(new Date('2026-11-07T10:00:00Z'))).toBe(60 * 60_000); // 07:00 -> 08:00
   });
 });
+
+import { DEFAULT_QUICK_TEMPLATES, pickMessageInstallment } from './messaging';
+describe('cobrança rápida', () => {
+  it('escolhe a parcela mais atrasada e, sem atraso, a próxima a vencer', () => {
+    const l = [
+      { id: 'a', status: 'PAGA', diasAtraso: 40, dueDate: '2026-09-01' },
+      { id: 'b', status: 'PENDENTE', diasAtraso: 10, dueDate: '2026-10-20' },
+      { id: 'c', status: 'PENDENTE', diasAtraso: 30, dueDate: '2026-09-30' },
+      { id: 'd', status: 'PENDENTE', diasAtraso: 0, dueDate: '2026-12-01' },
+    ];
+    expect(pickMessageInstallment(l)!.id).toBe('c');
+    expect(pickMessageInstallment(l.filter((x) => x.diasAtraso === 0 || x.status === 'PAGA'))!.id).toBe('d');
+    expect(pickMessageInstallment([])).toBeNull();
+  });
+  it('modelos prontos não têm ameaça nem promessa', () => {
+    for (const t of DEFAULT_QUICK_TEMPLATES) expect(t.text).not.toMatch(/medidas|jur[ií]dic|protesto|negativ|SPC|Serasa|garant|prometo|desconto/i);
+  });
+});

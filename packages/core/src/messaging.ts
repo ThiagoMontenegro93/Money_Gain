@@ -13,7 +13,7 @@ export type TemplateKey =
   | 'PAYMENT_OK'
   | 'COBRANCA_FIRME';
 
-export const TEMPLATE_VARS = ['nome', 'valor', 'vencimento', 'valor_atualizado', 'dias_atraso', 'pix_chave', 'fiador_nome'] as const;
+export const TEMPLATE_VARS = ['nome', 'valor', 'vencimento', 'valor_atualizado', 'dias_atraso', 'pix_chave', 'fiador_nome', 'total_aberto'] as const;
 export type TemplateVars = Partial<Record<(typeof TEMPLATE_VARS)[number], string>>;
 
 export const TEMPLATE_META: Record<TemplateKey, { label: string; when: string }> = {
@@ -43,6 +43,35 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, string> = {
   COBRANCA_FIRME:
     '{nome}, sua dívida de {valor_atualizado} está em atraso há {dias_atraso} dias. Esta é uma cobrança formal: regularize em até 48 horas para evitar a adoção de medidas de cobrança. PIX: {pix_chave}.',
 };
+
+/**
+ * Modelos de cobrança rápida: o funcionário toca num modelo e o WhatsApp do cliente abre com a mensagem pronta.
+ * Editáveis em Configurações > Templates. Tom educado: sem ameaças e sem promessas.
+ */
+export interface QuickTemplate {
+  id: string;
+  label: string;
+  text: string;
+}
+export const QUICK_TEMPLATES_MAX = 12;
+export const DEFAULT_QUICK_TEMPLATES: QuickTemplate[] = [
+  { id: 'lembrete', label: '⏰ Lembrete', text: 'Olá {nome}, tudo bem? Passando para lembrar que sua parcela de {valor} vence em {vencimento}. Chave PIX: {pix_chave}. Qualquer dúvida, estou à disposição.' },
+  { id: 'vence-hoje', label: '📅 Vence hoje', text: 'Bom dia, {nome}! Sua parcela de {valor} vence hoje ({vencimento}). Chave PIX: {pix_chave}. Depois de pagar, me envie o comprovante por aqui, por favor. Obrigado!' },
+  { id: 'atrasada', label: '⚠️ Parcela atrasada', text: 'Olá {nome}. A parcela que venceu em {vencimento} ainda está em aberto, com {dias_atraso} dia(s) de atraso. Valor atualizado hoje: {valor_atualizado}. Chave PIX: {pix_chave}. Se já pagou, me envie o comprovante, por favor.' },
+  { id: 'contato', label: '📞 Pedir retorno', text: 'Olá {nome}, tudo bem? Preciso falar com você sobre a parcela em aberto de {valor_atualizado}. Pode me responder por aqui ou me dizer um bom horário para conversarmos?' },
+  { id: 'acordo', label: '🤝 Propor acordo', text: 'Olá {nome}. Sei que imprevistos acontecem. O total em aberto hoje é {total_aberto}. Se estiver difícil pagar de uma vez, me responda por aqui para conversarmos sobre uma forma de pagamento que caiba no seu orçamento.' },
+  { id: 'comprovante', label: '🧾 Pedir comprovante', text: 'Olá {nome}! Para eu dar baixa na sua parcela de {valor}, pode me enviar o comprovante do PIX por aqui? Obrigado!' },
+  { id: 'obrigado', label: '🙏 Agradecer pagamento', text: 'Olá {nome}! Recebemos seu pagamento. Muito obrigado pela pontualidade!' },
+];
+
+/** Parcela de referência da mensagem: a mais atrasada; sem atraso, a próxima a vencer. */
+export function pickMessageInstallment<T extends { status: string; diasAtraso: number; dueDate: string }>(list: T[]): T | null {
+  const open = list.filter((i) => i.status === 'PENDENTE');
+  if (!open.length) return null;
+  const late = open.filter((i) => i.diasAtraso > 0).sort((a, b) => b.diasAtraso - a.diasAtraso);
+  if (late.length) return late[0];
+  return [...open].sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
+}
 
 export function renderTemplate(text: string, vars: TemplateVars): string {
   return text.replace(/\{(\w+)\}/g, (_, k: string) => (vars as Record<string, string | undefined>)[k] ?? '').replace(/\s{2,}/g, ' ').trim();

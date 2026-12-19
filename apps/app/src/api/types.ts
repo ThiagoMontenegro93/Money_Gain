@@ -28,6 +28,9 @@ export interface UserDTO {
   pixKey?: string | null;
   role: Role;
   isActive: boolean;
+  /** Acesso bloqueado por senhas erradas até esta data (ISO), se houver. */
+  lockedUntil?: string | null;
+  failedLogins?: number;
   commissionPercent: number;
   revolving: boolean;
   wallet: WalletDTO;
@@ -175,7 +178,17 @@ export interface CreateLoanBody {
   longLateFixedCents?: number;
   riskAcknowledged?: boolean;
   notes?: string;
+  /** FLAT: margem fixa (ratePercent = margem % do total) dividida em parcelas iguais. */
+  schedule?: LoanSchedule;
+  /** FLAT por valor da parcela: a margem é calculada. */
+  installmentCents?: number;
+  skipSundays?: boolean;
+  skipHolidays?: boolean;
+  /** FLAT: quitação antecipada cobra todas as parcelas (true) ou só o saldo do principal. */
+  flatFullPayoff?: boolean;
 }
+
+export type LoanSchedule = 'PRICE' | 'FLAT';
 
 export interface LoanPreview {
   installments: InstallmentView[];
@@ -201,6 +214,10 @@ export interface LoanSummary {
   longLateAfterDays: number;
   longLatePercent: number;
   longLateFixedCents: number;
+  schedule?: LoanSchedule;
+  skipSundays?: boolean;
+  skipHolidays?: boolean;
+  flatFullPayoff?: boolean;
   releaseDate: string;
   dueDate: string;
   status: LoanStatus;
@@ -485,7 +502,8 @@ export interface BackupDTO {
   isAutomatic: boolean; isRestore: boolean; emailSentTo: string | null; createdAt: string; available: boolean; createdBy?: string | null;
 }
 export interface BackupList { backups: BackupDTO[]; restores: BackupDTO[]; smtpConfigured: boolean }
-export interface BackupEmailConfig { enabled: boolean; email: string; extraEmails: string[] }
+export type BackupEmailProtection = 'LINK' | 'SENHA' | 'ANEXO';
+export interface BackupEmailConfig { enabled: boolean; email: string; extraEmails: string[]; protection?: BackupEmailProtection; hasFilePassword?: boolean; filePassword?: string }
 export interface RestorePreview {
   token: string | null; valid: boolean; encrypted: boolean; fileName: string; backupCreatedAt: string | null; summary: string | null;
   counts: Record<string, number>; errors: string[]; warnings: string[]; distribution: string[];
@@ -545,5 +563,36 @@ export type SimulateBody = LoanOptionsBody & { ratePercent?: number; asOf?: stri
 export type LongLateMode = 'OFF' | 'PERCENT' | 'FIXED';
 /** Cobrança especial quando a parcela passa de N dias de atraso. */
 export interface LongLate { longLateMode: LongLateMode; longLateAfterDays: number; longLatePercent: number; longLateFixedCents: number }
-export interface LoanDefaults extends LongLate { allowAmortization: boolean; allowLateFee: boolean; multaDiaPercent: number }
+/** Padrões do modo diária / margem fixa. */
+export interface FlatDefaults { method: LoanMethod; marginPercent: number; installmentsCount: number; skipSundays: boolean; skipHolidays: boolean; fullPayoff: boolean }
+export interface LoanDefaults extends LongLate { allowAmortization: boolean; allowLateFee: boolean; multaDiaPercent: number; flat?: FlatDefaults }
 export interface LoanOptionsBody extends Partial<LongLate> { allowAmortization?: boolean; allowLateFee?: boolean; multaDiaPercent?: number }
+
+/** Backup fora do servidor (S3 compatível: AWS S3, Cloudflare R2, Backblaze B2, Wasabi). */
+export interface OffsiteInput {
+  enabled: boolean;
+  endpoint: string;
+  region: string;
+  bucket: string;
+  accessKeyId: string;
+  prefix: string;
+  secretAccessKey?: string;
+  password?: string;
+}
+export interface OffsiteConfig extends Omit<OffsiteInput, 'secretAccessKey' | 'password'> {
+  hasSecret: boolean;
+  hasPassword: boolean;
+  filesPending: number;
+  last: { at: string; ok: boolean; error?: string | null; backupKey?: string | null; filesSent?: number; filesPending?: number } | null;
+}
+
+export interface QuickTemplate {
+  id: string;
+  label: string;
+  text: string;
+}
+export interface QuickTemplatesDTO {
+  templates: QuickTemplate[];
+  isDefault: boolean;
+  pixKey: string;
+}

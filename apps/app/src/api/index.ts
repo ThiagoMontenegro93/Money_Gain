@@ -17,6 +17,7 @@ export const api = {
     create: (body: T.CreateUserBody) => http.post<T.UserDTO>('/users', body),
     updateMe: (body: T.UpdateMeBody) => http.put<T.UserDTO>('/users/me', body),
     update: (id: string, body: T.UpdateUserBody) => http.put<T.UserDTO>(`/users/${enc(id)}`, body),
+    unlock: (id: string) => http.post<T.UserDTO>(`/users/${enc(id)}/unlock`),
   },
   dashboard: () => http.get<T.DashboardDTO>('/dashboard'),
   clients: {
@@ -32,6 +33,7 @@ export const api = {
     fidelity: (id: string, body: T.FidelityBody) => http.post<T.ClientDetail>(`/clients/${enc(id)}/fidelity`, body),
     addCollectionAttempt: (id: string, type: string, result: string) =>
       http.post<T.CollectionAttemptDTO>(`/clients/${enc(id)}/collection-attempts`, { type, result }),
+    quickMessage: (id: string, b: { templateId: string; loanId?: string; installmentId?: string }) => http.post<T.CollectionMessageResult>(`/clients/${enc(id)}/quick-message`, b),
     collectionMessage: (id: string, target: 'CLIENTE' | 'FIADOR') => http.post<T.CollectionMessageResult>(`/clients/${enc(id)}/collection-message`, { target }),
     letterPdf: (id: string) => fetchBlob(`/clients/${enc(id)}/collection-letter.pdf`),
     dossierPdf: (id: string) => fetchBlob(`/clients/${enc(id)}/dossier.pdf`),
@@ -54,6 +56,8 @@ export const api = {
     config: () => http.get<T.WhatsAppConfigDTO>('/messaging/config'),
     saveConfig: (body: T.WhatsAppConfigBody) => http.put<T.WhatsAppConfigDTO>('/messaging/config', body),
     templates: () => http.get<T.MessageTemplateDTO[]>('/messaging/templates'),
+    quickTemplates: () => http.get<T.QuickTemplatesDTO>('/messaging/quick-templates'),
+    saveQuickTemplates: (templates: T.QuickTemplate[] | null) => http.put<T.QuickTemplatesDTO>('/messaging/quick-templates', { templates }),
     saveTemplate: (key: string, text: string | null) => http.put<T.MessageTemplateDTO[]>(`/messaging/templates/${enc(key)}`, { text }),
     logs: (q: { clientId?: string; status?: string; limit?: number } = {}) => http.get<T.MessageLogDTO[]>('/messaging/logs', q),
     status: () => http.get<T.MessagingStatusDTO>('/messaging/status'),
@@ -110,5 +114,9 @@ export const api = {
     testEmail: () => http.post<T.BackupDTO>('/backups/settings/test'),
     preview: (form: FormData) => http.upload<T.RestorePreview>('/backups/restore/preview', form),
     restore: (token: string, password: string) => http.post<T.RestoreResult>('/backups/restore', { token, password }),
+    offsite: () => http.get<T.OffsiteConfig>('/backups/offsite'),
+    saveOffsite: (b: T.OffsiteInput) => http.put<T.OffsiteConfig>('/backups/offsite', b),
+    testOffsite: () => http.post<{ ok: boolean; key: string }>('/backups/offsite/test'),
+    runOffsite: () => http.post<T.OffsiteConfig>('/backups/offsite/run'),
   },
 };

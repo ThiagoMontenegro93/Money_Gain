@@ -16,10 +16,11 @@ import { useToast } from '@/components/Toast';
 import { Badge, Button, Card, Checkbox, ErrorState, InlineError, Input, KV, Loading, Modal, MoneyInput, Notice, ScoreBadge, Segmented, StatusChip, Stack } from '@/components/ui';
 import { useAsync } from '@/hooks/useAsync';
 import { useAuth } from '@/auth/AuthContext';
+import { QuickWhatsApp } from '@/components/QuickWhatsApp';
 import { QUEUED_MESSAGE, submitOrQueue, useOutbox } from '@/offline/outbox';
 import { useLayout } from '@/hooks/useLayout';
 import { colors } from '@/theme';
-import { brl, dateBR, LOAN_STATUS_LABEL, LOAN_TYPE_LABEL, PAYMENT_TYPE_LABEL } from '@/utils/format';
+import { brl, dateBR, LOAN_STATUS_LABEL, LOAN_TYPE_LABEL, PAYMENT_TYPE_LABEL, rateLabel } from '@/utils/format';
 
 function suggested(q: LoanQuote | null, t: PaymentType): number | null {
   if (!q) return null;
@@ -178,7 +179,7 @@ export default function LoanDetailScreen() {
   return (
     <Screen
       title={`Empréstimo #${loan.code}`}
-      subtitle={`${LOAN_TYPE_LABEL[loan.type] ?? loan.type} · ${loan.ratePercent}% ${METHOD_LABEL[loan.method as LoanMethod] ?? loan.method} · ${loan.allowLateFee ? `multa ${loan.multaDiaPercent}%/dia` : 'sem multa por atraso'}${loan.allowAmortization ? '' : ' · sem amortização'}`}
+      subtitle={`${loan.schedule === 'FLAT' ? 'Diária / margem fixa' : (LOAN_TYPE_LABEL[loan.type] ?? loan.type)} · ${rateLabel(loan, METHOD_LABEL)} · ${loan.allowLateFee ? `multa ${loan.multaDiaPercent}%/dia` : 'sem multa por atraso'}${loan.allowAmortization ? '' : ' · sem amortização'}`}
       maxWidth={1400}
       onRefresh={reload}
       refreshing={loading}
@@ -194,6 +195,11 @@ export default function LoanDetailScreen() {
       {pending ? <Notice tone="warning" text={`⏳ Há um recibo de ${brl(pending.valueCents)} (${PAYMENT_TYPE_LABEL[pending.type] ?? pending.type}) aguardando aprovação. Novos lançamentos ficam bloqueados até a decisão.`} /> : null}
       {loan.status === 'PERDA' ? <Notice tone="danger" text={`💀 Dias sem pagar: ${loan.diasSemPagar} dias - PERDA`} /> : null}
       {loan.status === 'QUITADO' ? <Notice tone="success" text={`✅ Quitado em ${dateBR(loan.quitadoEm)}`} /> : null}
+      {active ? (
+        <Card style={{ marginBottom: 12 }} testID="loan-quick-wa">
+          <QuickWhatsApp clientId={loan.client.id} clientName={loan.client.fullName} whatsapp={loan.client.whatsapp} loanId={loan.id} installments={loan.installments} />
+        </Card>
+      ) : null}
       {loan.renegotiatedTo ? (
         <View testID="reneg-to" style={styles.renegBox}>
           <Text style={styles.renegText}>
@@ -227,12 +233,13 @@ export default function LoanDetailScreen() {
             <KV k="Dias sem pagar" v={String(loan.diasSemPagar)} />
             <KV k="Multa por atraso" v={loan.allowLateFee ? `${loan.multaDiaPercent}% ao dia` : 'Não cobra'} />
             <KV k="Amortização" v={loan.allowAmortization ? 'Aceita' : 'Não aceita'} />
+            {loan.schedule === 'FLAT' ? <KV k="Margem fixa" v={<Text testID="flat-detail" style={{ color: colors.text, fontWeight: '700' }}>{`${String(loan.ratePercent).replace('.', ',')}% · ${loan.skipSundays ? 'sem domingos' : 'com domingos'} · ${loan.skipHolidays ? 'sem feriados' : 'com feriados'} · quitação ${loan.flatFullPayoff === false ? 'só capital' : 'todas as parcelas'}`}</Text>} /> : null}
             <KV k="Atraso longo" v={<Text testID="long-late-summary" style={{ color: colors.text, fontWeight: '700' }}>{describeLongLate(loan)}</Text>} />
           </View>
           {hasRole('ADMIN', 'SUPER_ADMIN') && active ? (
             <View testID="loan-options-admin" style={styles.optionsBox}>
               <Checkbox testID="opt-late-fee" checked={loan.allowLateFee} onChange={(v) => void changeOptions({ allowLateFee: v }, v ? 'Multa por atraso ligada' : 'Multa por atraso perdoada: parcelas voltam ao valor original')} label="Cobrar multa diária por atraso" />
-              <Checkbox testID="opt-amortization" checked={loan.allowAmortization} onChange={(v) => void changeOptions({ allowAmortization: v }, v ? 'Amortização liberada' : 'Amortização bloqueada')} label="Aceitar amortização" />
+              {loan.schedule === 'FLAT' ? null : <Checkbox testID="opt-amortization" checked={loan.allowAmortization} onChange={(v) => void changeOptions({ allowAmortization: v }, v ? 'Amortização liberada' : 'Amortização bloqueada')} label="Aceitar amortização" />}
               <LongLateEditor prefix="loan-ll" value={llDraft ?? draftFromLongLate(loan)} onChange={setLlDraft} />
               <View style={{ flexDirection: 'row' }}>
                 <Button

@@ -25,6 +25,10 @@ export function toEngineLoan(l: Loan): EngineLoan {
     allowAmortization: l.allowAmortization,
     allowLateFee: l.allowLateFee,
     ...longLateOf(l),
+    schedule: l.schedule,
+    skipSundays: l.skipSundays,
+    skipHolidays: l.skipHolidays,
+    flatFullPayoff: l.flatFullPayoff,
   };
 }
 
@@ -85,6 +89,10 @@ export function loanSummary(l: LoanWith, asOf: ISODate) {
     allowAmortization: l.allowAmortization,
     allowLateFee: l.allowLateFee,
     ...longLateOf(l),
+    schedule: l.schedule,
+    skipSundays: l.skipSundays,
+    skipHolidays: l.skipHolidays,
+    flatFullPayoff: l.flatFullPayoff,
     installmentsCount: l.installmentsCount,
     releaseDate: iso(l.releaseDate)!,
     dueDate: iso(l.dueDate)!,

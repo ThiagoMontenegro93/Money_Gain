@@ -39,6 +39,32 @@ const loanBase = z.object({
   allowAmortization: z.boolean().optional(),
   allowLateFee: z.boolean().optional(),
   ...longLateFields,
+  /** Parcelas com margem fixa (ex.: diária): FLAT. Padrão PRICE. */
+  schedule: z.enum(['PRICE', 'FLAT']).optional(),
+  /** FLAT por valor de parcela (a margem é calculada). */
+  installmentCents: z.number().int().positive().max(1_000_000_000).optional(),
+  skipSundays: z.boolean().optional(),
+  skipHolidays: z.boolean().optional(),
+  flatFullPayoff: z.boolean().optional(),
+});
+
+/** Padrão do modo "diária com margem fixa" (Configurações > Empréstimos). */
+export interface FlatDefaults {
+  method: 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY';
+  marginPercent: number;
+  installmentsCount: number;
+  skipSundays: boolean;
+  skipHolidays: boolean;
+  fullPayoff: boolean;
+}
+export const FLAT_DEFAULTS: FlatDefaults = { method: 'DAILY', marginPercent: 30, installmentsCount: 10, skipSundays: false, skipHolidays: false, fullPayoff: true };
+const flatDefaultsSchema = z.object({
+  method: z.enum(['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY']),
+  marginPercent: z.number().min(0).max(1000),
+  installmentsCount: z.number().int().min(1).max(360),
+  skipSundays: z.boolean(),
+  skipHolidays: z.boolean(),
+  fullPayoff: z.boolean(),
 });
 
 /** Padrão geral para novos empréstimos (Configurações > Empréstimos). */
@@ -51,6 +77,8 @@ export interface LoanDefaults {
   longLateAfterDays: number;
   longLatePercent: number;
   longLateFixedCents: number;
+  /** Modo diária / margem fixa */
+  flat: FlatDefaults;
 }
 export const LOAN_DEFAULTS_KEY = 'loans.defaults';
 export const LOAN_DEFAULTS: LoanDefaults = {
@@ -61,12 +89,14 @@ export const LOAN_DEFAULTS: LoanDefaults = {
   longLateAfterDays: LONG_LATE_DEFAULT_DAYS,
   longLatePercent: 0,
   longLateFixedCents: 0,
+  flat: FLAT_DEFAULTS,
 };
 const defaultsSchema = z.object({
   allowAmortization: z.boolean(),
   allowLateFee: z.boolean(),
   multaDiaPercent: z.number().min(0).max(100),
   ...longLateFields,
+  flat: flatDefaultsSchema.optional(),
 });
 const optionsSchema = z.object({ allowAmortization: z.boolean().optional(), allowLateFee: z.boolean().optional(), multaDiaPercent: z.number().min(0).max(100).optional(), ...longLateFields });
 
@@ -104,11 +134,12 @@ export class LoansService {
 
   async defaults(): Promise<LoanDefaults> {
     // padrões salvos antes da cobrança por atraso longo não têm esses campos
-    return { ...LOAN_DEFAULTS, ...(await this.settings.get<Partial<LoanDefaults>>(LOAN_DEFAULTS_KEY, LOAN_DEFAULTS)) };
+    const saved = await this.settings.get<Partial<LoanDefaults>>(LOAN_DEFAULTS_KEY, LOAN_DEFAULTS);
+    return { ...LOAN_DEFAULTS, ...saved, flat: { ...FLAT_DEFAULTS, ...(saved.flat ?? {}) } };
   }
 
   async saveDefaults(u: AuthUser, raw: z.infer<typeof defaultsSchema>) {
-    const b: LoanDefaults = { ...raw, ...checkLongLate(pickLongLate(raw, LOAN_DEFAULTS)) };
+    const b: LoanDefaults = { ...raw, ...checkLongLate(pickLongLate(raw, LOAN_DEFAULTS)), flat: { ...(await this.defaults()).flat, ...(raw.flat ?? {}) } };
     const saved = await this.settings.set(LOAN_DEFAULTS_KEY, b);
     await this.audit.log(u.id, 'UPDATE_LOAN_DEFAULTS', 'Setting', LOAN_DEFAULTS_KEY, { ...b });
     return saved;
@@ -121,9 +152,12 @@ export class LoansService {
     return {
       ...b,
       ...checkLongLate(pickLongLate(b, def)),
-      allowAmortization: b.allowAmortization ?? def.allowAmortization,
+      allowAmortization: b.schedule === 'FLAT' ? false : (b.allowAmortization ?? def.allowAmortization),
       allowLateFee,
       multaDiaPercent: allowLateFee ? (b.multaDiaPercent ?? def.multaDiaPercent) : 0,
+      skipSundays: b.skipSundays ?? (b.schedule === 'FLAT' ? def.flat.skipSundays : false),
+      skipHolidays: b.skipHolidays ?? (b.schedule === 'FLAT' ? def.flat.skipHolidays : false),
+      flatFullPayoff: b.flatFullPayoff ?? def.flat.fullPayoff,
     };
   }
 
@@ -132,6 +166,7 @@ export class LoansService {
     const loan = await this.findOrThrow(u, id);
     if (loan.status !== 'ATIVO' && loan.status !== 'PERDA') throw new BadRequestException('Empréstimo encerrado: opções não podem mais ser alteradas');
     const allowLateFee = b.allowLateFee ?? loan.allowLateFee;
+    if (loan.schedule === 'FLAT' && b.allowAmortization) throw new BadRequestException('Empréstimo com margem fixa não aceita amortização');
     const data = {
       allowAmortization: b.allowAmortization ?? loan.allowAmortization,
       allowLateFee,
@@ -215,9 +250,13 @@ export class LoansService {
           funderUserId: funderId,
           lenderUserId: lenderId,
           principal: d(b.principalCents),
-          interestRate: b.ratePercent,
+          interestRate: created.loan.ratePercent,
           multaDiaPercent: b.multaDiaPercent,
-          allowAmortization: b.allowAmortization,
+          allowAmortization: created.loan.allowAmortization ?? b.allowAmortization,
+          schedule: b.schedule ?? 'PRICE',
+          skipSundays: !!b.skipSundays,
+          skipHolidays: !!b.skipHolidays,
+          flatFullPayoff: b.flatFullPayoff,
           allowLateFee: b.allowLateFee,
           longLateMode: b.longLateMode,
           longLateAfterDays: b.longLateAfterDays,
@@ -251,7 +290,7 @@ export class LoansService {
         data: { userId: lenderId, type: 'SAIDA_EMPRESTIMO', amount: d(-b.principalCents), description: `Empréstimo #${l.code} liberado`, loanId: l.id },
       });
       await tx.client.updateMany({ where: { id: b.clientId, responsibleUserId: null }, data: { responsibleUserId: lenderId } });
-      await this.audit.log(u.id, 'CREATE', 'Loan', l.id, { principalCents: b.principalCents, lenderId, riskAcknowledged: !!b.riskAcknowledged, allowAmortization: b.allowAmortization, allowLateFee: b.allowLateFee, longLateMode: b.longLateMode }, tx);
+      await this.audit.log(u.id, 'CREATE', 'Loan', l.id, { principalCents: b.principalCents, lenderId, riskAcknowledged: !!b.riskAcknowledged, allowAmortization: b.allowAmortization, allowLateFee: b.allowLateFee, longLateMode: b.longLateMode, schedule: b.schedule ?? 'PRICE', marginPercent: created.loan.ratePercent }, tx);
       return l;
     });
     await this.score.recompute(b.clientId);

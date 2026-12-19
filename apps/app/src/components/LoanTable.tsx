@@ -1,11 +1,11 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { METHOD_LABEL, LoanMethod } from '@lendcontrol/core';
+import { METHOD_LABEL } from '@lendcontrol/core';
 import type { LoanSummary } from '../api/types';
 import { useLayout } from '../hooks/useLayout';
 import { colors } from '../theme';
-import { brl, dateBR, LOAN_STATUS_LABEL, LOAN_TYPE_LABEL } from '../utils/format';
+import { brl, dateBR, LOAN_STATUS_LABEL, LOAN_TYPE_LABEL, rateLabel } from '../utils/format';
 import { Badge, Column, Empty, StatusChip, Table } from './ui';
 
 export function LoanTable({ loans, showClient = true, emptyText = 'Nenhum empréstimo' }: { loans: LoanSummary[]; showClient?: boolean; emptyText?: string }) {
@@ -22,7 +22,7 @@ export function LoanTable({ loans, showClient = true, emptyText = 'Nenhum empré
               <StatusChip status={l.status} label={LOAN_STATUS_LABEL[l.status]} />
             </View>
             <Text style={{ color: colors.textMuted, marginTop: 4, fontWeight: '600' }}>
-              {brl(l.principalCents)} · {l.ratePercent}% {METHOD_LABEL[l.method as LoanMethod] ?? l.method} · saldo {brl(l.saldoDevedorCents)}
+              {brl(l.principalCents)} · {rateLabel(l, METHOD_LABEL)} · saldo {brl(l.saldoDevedorCents)}
             </Text>
             <Text style={{ color: l.overdueCount ? '#FCA5A5' : colors.textMuted, marginTop: 2, fontSize: 12, fontWeight: '700' }}>
               {l.nextDueDate ? `Próx.: ${dateBR(l.nextDueDate)} - ${brl(l.nextValueCents)}` : l.quitadoEm ? `Quitado em ${dateBR(l.quitadoEm)}` : ''}
@@ -38,7 +38,7 @@ export function LoanTable({ loans, showClient = true, emptyText = 'Nenhum empré
     ...(showClient ? [{ key: 'client', title: 'Cliente', flex: 2, minWidth: 150, render: (l: LoanSummary) => l.clientName }] : []),
     { key: 'lender', title: 'Funcionário', width: 120, render: (l) => l.lender?.name ?? '—' },
     { key: 'type', title: 'Tipo', width: 170, minWidth: 100, render: (l) => `${LOAN_TYPE_LABEL[l.type] ?? l.type}` },
-    { key: 'method', title: 'Taxa / Método', width: 130, render: (l) => `${l.ratePercent}% ${METHOD_LABEL[l.method as LoanMethod] ?? l.method}` },
+    { key: 'method', title: 'Taxa / Método', width: 130, render: (l) => rateLabel(l, METHOD_LABEL) },
     { key: 'principal', title: 'Principal', width: 120, align: 'right', render: (l) => brl(l.principalCents) },
     { key: 'saldo', title: 'Saldo devedor', width: 130, align: 'right', render: (l) => brl(l.saldoDevedorCents) },
     { key: 'next', title: 'Próximo venc.', width: 170, render: (l) => (

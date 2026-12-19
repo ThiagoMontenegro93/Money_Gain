@@ -12,11 +12,20 @@
  *  - FIXED_INSTALLMENT: Tabela Price com N parcelas fixas.
  *  - Multa diária: ValorAtual = Parcela * (1 + %multa_dia * dias_atraso).
  */
+import { nextChargeDay, SkipDays } from './calendar';
 import { addDays, addMonthsAnchored, diffDays, ISODate, isoToBR } from './dates';
 import { Cents, formatBRL, pct, roundCents } from './money';
 
 export type LoanMethod = 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY';
 export type LoanType = 'INTEREST_ONLY' | 'FIXED_INSTALLMENT';
+/**
+ * Como as parcelas fixas são calculadas:
+ *  - PRICE: Tabela Price (juros compostos sobre o saldo).
+ *  - FLAT: margem fixa sobre o valor emprestado, dividida igualmente nas N parcelas (ex.: "diária"
+ *    1000 a 30% em 10x = 10 × 130, cada uma com 100 de capital e 30 de lucro). Pode ser definida pela
+ *    margem % ou pelo valor da parcela (1000 em 4 × 500 = margem de 100%).
+ */
+export type ScheduleMode = 'PRICE' | 'FLAT';
 export type LoanStatus = 'ATIVO' | 'QUITADO' | 'PERDA' | 'CANCELADO' | 'RENEGOCIADO';
 export type InstallmentType = 'QUITACAO_PREVISTA' | 'PROJECAO_JUROS' | 'PARCELA_FIXA';
 export type InstallmentStatus = 'PENDENTE' | 'PAGA' | 'CANCELADA';
@@ -56,6 +65,14 @@ export interface EngineLoan {
   longLatePercent?: number;
   /** Valor fixo em centavos por dia (modo FIXED). */
   longLateFixedCents?: Cents;
+  /** Cálculo das parcelas fixas (padrão PRICE). Em FLAT, ratePercent é a margem total do empréstimo. */
+  schedule?: ScheduleMode;
+  /** Domingos fora do cronograma (o vencimento pula para o próximo dia de cobrança). */
+  skipSundays?: boolean;
+  /** Feriados nacionais fora do cronograma. */
+  skipHolidays?: boolean;
+  /** FLAT: quitação antecipada cobra a margem inteira das parcelas restantes (padrão) ou só o capital restante. */
+  flatFullPayoff?: boolean;
 }
 
 export type LongLateMode = 'OFF' | 'PERCENT' | 'FIXED';
@@ -136,6 +153,12 @@ export interface CreateLoanInput {
   longLateAfterDays?: number;
   longLatePercent?: number;
   longLateFixedCents?: Cents;
+  schedule?: ScheduleMode;
+  /** FLAT por valor de parcela: valor fixo de cada parcela (a margem é calculada). */
+  installmentCents?: Cents;
+  skipSundays?: boolean;
+  skipHolidays?: boolean;
+  flatFullPayoff?: boolean;
 }
 
 export interface CreatedLoan {
@@ -158,6 +181,47 @@ function validateCreate(input: CreateLoanInput) {
     if (!Number.isInteger(n) || n < 1 || n > 360)
       throw new LoanEngineError('INVALID_COUNT', 'Número de parcelas deve estar entre 1 e 360');
   }
+  if (input.schedule === 'FLAT') {
+    if (input.type !== 'FIXED_INSTALLMENT') throw new LoanEngineError('INVALID_SCHEDULE', 'Margem fixa vale só para empréstimo em parcelas');
+    if (input.installmentCents !== undefined && input.installmentCents !== null) {
+      if (!Number.isInteger(input.installmentCents) || input.installmentCents <= 0)
+        throw new LoanEngineError('INVALID_INSTALLMENT_VALUE', 'Informe o valor de cada parcela');
+      if (input.installmentCents * (input.installmentsCount ?? 0) < input.principalCents)
+        throw new LoanEngineError('INVALID_INSTALLMENT_VALUE', 'As parcelas somadas não cobrem o valor emprestado');
+    }
+  }
+}
+
+/** Vencimentos das parcelas: diária pula para o próximo dia de cobrança; as demais só são empurradas se caírem em dia sem cobrança. */
+export function scheduleDueDates(release: ISODate, method: LoanMethod, n: number, skip: SkipDays = {}): ISODate[] {
+  const out: ISODate[] = [];
+  let last = release;
+  for (let k = 1; k <= n; k++) {
+    const base = method === 'DAILY' ? addDays(last, 1) : dueDateFor(release, method, k);
+    let d = nextChargeDay(base <= last ? addDays(last, 1) : base, skip);
+    if (d <= last) d = nextChargeDay(addDays(last, 1), skip);
+    out.push(d);
+    last = d;
+  }
+  return out;
+}
+
+/**
+ * Parcelas com margem fixa (FLAT). Capital dividido igualmente (sobra de centavos na última);
+ * lucro = total - capital, também dividido igualmente. Devolve a margem % equivalente.
+ */
+export function flatSchedule(principal: Cents, n: number, o: { marginPercent?: number; installmentCents?: Cents }) {
+  const total = o.installmentCents ? o.installmentCents * n : principal + roundCents((principal * (o.marginPercent ?? 0)) / 100);
+  const perValue = Math.floor(total / n);
+  const perPrincipal = Math.floor(principal / n);
+  const rows: { principal: Cents; interest: Cents }[] = [];
+  for (let k = 1; k <= n; k++) {
+    const value = k === n ? total - perValue * (n - 1) : perValue;
+    const cap = k === n ? principal - perPrincipal * (n - 1) : perPrincipal;
+    rows.push({ principal: cap, interest: value - cap });
+  }
+  const marginPercent = Math.round(((total - principal) / principal) * 100 * 10000) / 10000;
+  return { rows, totalCents: total, profitCents: total - principal, marginPercent };
 }
 
 export function validateLongLate(o: Pick<CreateLoanInput, 'longLateMode' | 'longLateAfterDays' | 'longLatePercent' | 'longLateFixedCents'>) {
@@ -189,7 +253,12 @@ export function createLoanWithProjection(input: CreateLoanInput): CreatedLoan {
     longLateAfterDays: input.longLateAfterDays ?? LONG_LATE_DEFAULT_DAYS,
     longLatePercent: input.longLatePercent ?? 0,
     longLateFixedCents: input.longLateFixedCents ?? 0,
+    schedule: input.schedule ?? 'PRICE',
+    skipSundays: !!input.skipSundays,
+    skipHolidays: !!input.skipHolidays,
+    flatFullPayoff: input.flatFullPayoff ?? true,
   };
+  const skip = { skipSundays: input.skipSundays, skipHolidays: input.skipHolidays };
 
   if (input.type === 'INTEREST_ONLY') {
     const interest = pct(input.principalCents, input.ratePercent);
@@ -210,13 +279,18 @@ export function createLoanWithProjection(input: CreateLoanInput): CreatedLoan {
     return { loan, installments, dueDate: installments[0].dueDate };
   }
 
-  const installments = priceSchedule(
-    input.principalCents,
-    input.ratePercent,
-    input.installmentsCount!,
-  ).map((p, idx) => ({
+  const n = input.installmentsCount!;
+  let rows: { principal: Cents; interest: Cents }[];
+  if (loan.schedule === 'FLAT') {
+    const f = flatSchedule(input.principalCents, n, { marginPercent: input.ratePercent, installmentCents: input.installmentCents ?? undefined });
+    rows = f.rows;
+    loan.ratePercent = f.marginPercent;
+    loan.allowAmortization = false; // a margem já está fechada nas parcelas
+  } else rows = priceSchedule(input.principalCents, input.ratePercent, n);
+  const dates = scheduleDueDates(input.releaseDate, input.method, n, skip);
+  const installments = rows.map((p, idx) => ({
     number: idx + 1,
-    dueDate: dueDateFor(input.releaseDate, input.method, idx + 1),
+    dueDate: dates[idx],
     principalCents: p.principal,
     interestCents: p.interest,
     originalCents: p.principal + p.interest,
@@ -336,6 +410,20 @@ export function simulatePayoff(loan: EngineLoan, installments: EngineInstallment
   if (open.length === 0) return null;
   const views = open.map((i) => viewInstallment(i, loan, asOf));
   const overdue = views.filter((v) => v.diasAtraso > 0);
+  if (loan.schedule === 'FLAT' && loan.flatFullPayoff !== false) {
+    // margem fixa: quitar = todas as parcelas restantes (as vencidas com multa)
+    const amount = views.reduce((s, v) => s + (v.diasAtraso > 0 ? v.updatedCents : v.originalCents), 0);
+    const interest = views.reduce((s, v) => s + v.interestCents, 0);
+    return {
+      amountCents: amount,
+      principalCents: loan.saldoDevedorCents,
+      interestCents: interest,
+      fineCents: amount - loan.saldoDevedorCents - interest,
+      longLateCents: overdue.reduce((s, v) => s + v.longLateCents, 0),
+      coveredNumbers: views.map((v) => v.number),
+      cancelledNumbers: [],
+    };
+  }
   const covered = overdue.length > 0 ? overdue : [views[0]];
   const principalInCovered = covered.reduce((s, v) => s + v.principalCents, 0);
   // Parcelas vencidas entram com multa; se nada venceu, cobra os juros do período corrente.
@@ -595,7 +683,7 @@ export function onPayFixedInstallment(loan: EngineLoan, installments: EngineInst
 /** Amortização parcial do principal: recalcula juros das parcelas em aberto. */
 export function onAmortize(loan: EngineLoan, installments: EngineInstallment[], p: PaymentInput): EnginePlan {
   assertActive(loan);
-  if (loan.allowAmortization === false)
+  if (loan.allowAmortization === false || loan.schedule === 'FLAT')
     throw new LoanEngineError('AMORTIZATION_DISABLED', 'Este empréstimo não admite amortização: receba juros, parcela ou quitação');
   const open = openInstallments(installments);
   if (!open.length) throw new LoanEngineError('NO_OPEN_INSTALLMENT', 'Não há parcelas em aberto');
