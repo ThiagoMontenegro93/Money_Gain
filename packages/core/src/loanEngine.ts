@@ -233,6 +233,19 @@ export function scheduleDueDates(release: ISODate, method: LoanMethod, n: number
   return out;
 }
 
+/** Período de cobrança da diária: quantas diárias, em quantos dias corridos, do 1º ao último vencimento. */
+export function chargePeriod(dueDates: ISODate[]) {
+  if (!dueDates.length) return null;
+  const first = dueDates[0], last = dueDates[dueDates.length - 1];
+  return { count: dueDates.length, first, last, calendarDays: diffDays(last, first) + 1 };
+}
+
+/** Texto curto do período, ex.: "28 dias · 19/12/2026 a 15/01/2027" ou "28 diárias em 32 dias · …" (quando pula domingos/feriados). */
+export function describeChargePeriod(p: NonNullable<ReturnType<typeof chargePeriod>>): string {
+  const head = p.count === p.calendarDays ? `${p.count} ${p.count === 1 ? 'dia' : 'dias'}` : `${p.count} diárias em ${p.calendarDays} dias`;
+  return `${head} · ${isoToBR(p.first)} a ${isoToBR(p.last)}`;
+}
+
 /**
  * Parcelas com margem fixa (FLAT). Capital dividido igualmente (sobra de centavos na última);
  * lucro = total - capital, também dividido igualmente. Devolve a margem % equivalente.
