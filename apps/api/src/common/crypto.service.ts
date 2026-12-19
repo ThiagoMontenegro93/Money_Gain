@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from 'crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 
 /**
  * Criptografia de dados sensíveis (CPF) com AES-256-GCM e hash HMAC-SHA256
@@ -12,8 +12,10 @@ export class CryptoService {
 
   constructor() {
     const hex = process.env.ENCRYPTION_KEY ?? '';
-    if (!/^[0-9a-f]{64}$/i.test(hex)) throw new Error('ENCRYPTION_KEY deve ter 64 caracteres hexadecimais (32 bytes)');
-    this.key = Buffer.from(hex, 'hex');
+    if (/^[0-9a-f]{64}$/i.test(hex)) this.key = Buffer.from(hex, 'hex');
+    // Chave aleatória gerada pelo provedor (ex.: generateValue do Render, base64): deriva 32 bytes com SHA-256
+    else if (hex.length >= 32) this.key = createHash('sha256').update(hex, 'utf8').digest();
+    else throw new Error('ENCRYPTION_KEY deve ter 64 caracteres hexadecimais (32 bytes) ou um segredo aleatório com 32+ caracteres');
     this.fileSecret = process.env.FILE_SIGNING_SECRET || hex;
   }
 

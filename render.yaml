@@ -1,0 +1,69 @@
+# LendControl Pro — infraestrutura no Render (Blueprint).
+# Custo estimado: web starter (US$ 7) + disco 1 GB (US$ 0,25) + Postgres basic-256mb (US$ 6 + ~US$ 0,30/GB) + Key Value free.
+# Segredos marcados com "sync: false" são pedidos na criação do Blueprint (não ficam no Git).
+# Guia: docs/DEPLOY-RENDER.md
+databases:
+  - name: lendcontrol-db
+    plan: basic-256mb
+    region: virginia
+    postgresMajorVersion: "16"
+    databaseName: lendcontrol
+    user: lend
+    diskSizeGB: 1
+    ipAllowList: [] # só a rede interna do Render acessa o banco
+
+services:
+  - type: keyvalue
+    name: lendcontrol-fila
+    plan: free
+    region: virginia
+    maxmemoryPolicy: noeviction
+    ipAllowList: [] # só rede interna
+
+  - type: web
+    name: lendcontrol
+    runtime: docker
+    plan: starter
+    region: virginia
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    maxShutdownDelaySeconds: 30
+    disk:
+      name: lendcontrol-dados
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: STORAGE_DIR
+        value: /data/storage
+      - key: DATABASE_URL
+        fromDatabase:
+          name: lendcontrol-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: lendcontrol-fila
+          property: connectionString
+      # Segredos gerados pelo Render (nunca reutilize as chaves de desenvolvimento)
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      - key: FILE_SIGNING_SECRET
+        generateValue: true
+      # Primeiro acesso: cria o dono quando o banco está vazio
+      - key: OWNER_NAME
+        sync: false
+      - key: OWNER_EMAIL
+        sync: false
+      - key: OWNER_PASSWORD
+        sync: false
+      # Opcionais: e-mail do backup/alertas (ex.: smtps://voce%40gmail.com:senha-de-app@smtp.gmail.com:465)
+      - key: SMTP_URL
+        sync: false
+      - key: ALERT_EMAIL
+        sync: false
