@@ -380,8 +380,20 @@ export class ClientsService {
     if (filtered.length) throw new BadRequestException({ message: filtered.map((i) => i.message).join('; '), code: 'VALIDATION', issues: filtered });
   }
 
+  /** Operador só anexa à ficha arquivos que ele mesmo enviou (evita ganhar acesso a arquivo alheio pelo id). */
+  private async assertOwnFiles(u: AuthUser, form: Partial<ClientForm>, current?: Pick<Client, 'selfieFileId' | 'guarantorDocFileId'>) {
+    if (isAdmin(u)) return;
+    for (const k of ['selfieFileId', 'guarantorDocFileId'] as const) {
+      const id = form[k];
+      if (!id || (current && current[k] === id)) continue;
+      const f = await this.prisma.storedFile.findUnique({ where: { id }, select: { uploadedById: true } });
+      if (!f || f.uploadedById !== u.id) throw new BadRequestException('Arquivo não encontrado (faça o upload novamente)');
+    }
+  }
+
   async create(u: AuthUser, form: ClientForm, draft: boolean) {
     this.validate(form, draft, false);
+    await this.assertOwnFiles(u, form);
     const data = this.formToData(form) as Prisma.ClientUncheckedCreateInput;
     data.status = draft ? 'RASCUNHO' : 'ATIVO';
     if (!isAdmin(u) || !data.responsibleUserId) data.responsibleUserId = isAdmin(u) ? (data.responsibleUserId ?? u.id) : u.id;
@@ -396,6 +408,7 @@ export class ClientsService {
     // Para validar "completo" usamos a ficha atual + alterações
     const merged = { ...this.toForm(current), ...form };
     this.validate(merged, draft, true);
+    await this.assertOwnFiles(u, form, current);
     const data = this.formToData(form) as Prisma.ClientUncheckedUpdateInput;
     if (!isAdmin(u)) delete data.responsibleUserId;
     data.status = draft ? (current.status === 'ATIVO' ? 'ATIVO' : 'RASCUNHO') : 'ATIVO';

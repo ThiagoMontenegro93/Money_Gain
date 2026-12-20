@@ -57,23 +57,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     startOutboxSync();
     (async () => {
-      await loadApiUrl();
-      const t = await getToken();
-      if (t) {
-        setAuthToken(t);
-        try {
-          setUser(await api.auth.me());
-        } catch (e) {
-          // sem internet: entra com o último usuário salvo (dados do cache, ações vão para a fila)
-          const offlineUser = e instanceof ApiError && e.status === 0 ? await savedUser() : null;
-          if (offlineUser) setUser(offlineUser);
-          else {
-            setAuthToken(null);
-            await setToken(null);
+      try {
+        await loadApiUrl();
+        const t = await getToken();
+        if (t) {
+          setAuthToken(t);
+          try {
+            setUser(await api.auth.me());
+          } catch (e) {
+            // sem internet / servidor fora do ar (5xx): entra com o último usuário salvo (dados do cache, ações vão para a fila).
+            // Só um token recusado (4xx) apaga a sessão.
+            const transient = !(e instanceof ApiError) || e.status === 0 || e.status >= 500;
+            const offlineUser = transient ? await savedUser() : null;
+            if (offlineUser) setUser(offlineUser);
+            else {
+              setAuthToken(null);
+              if (!transient) await setToken(null);
+            }
           }
         }
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     })();
     return () => setUnauthorizedHandler(null);
   }, [logout, setUser]);
