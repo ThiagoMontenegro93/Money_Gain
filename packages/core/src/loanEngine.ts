@@ -260,6 +260,17 @@ export function flatSchedule(principal: Cents, n: number, o: { marginPercent?: n
     const cap = k === n ? principal - perPrincipal * (n - 1) : perPrincipal;
     rows.push({ principal: cap, interest: value - cap });
   }
+  // A sobra de capital na última parcela pode passar do valor dela (margem pequena): devolve o excedente
+  // para o capital das parcelas anteriores, para nenhuma ficar com lucro negativo.
+  let deficit = Math.max(0, -rows[n - 1].interest);
+  for (let k = n - 2; k >= 0 && deficit > 0; k--) {
+    const move = Math.min(deficit, rows[k].interest);
+    rows[k].principal += move;
+    rows[k].interest -= move;
+    rows[n - 1].principal -= move;
+    rows[n - 1].interest += move;
+    deficit -= move;
+  }
   const marginPercent = Math.round(((total - principal) / principal) * 100 * 10000) / 10000;
   return { rows, totalCents: total, profitCents: total - principal, marginPercent };
 }

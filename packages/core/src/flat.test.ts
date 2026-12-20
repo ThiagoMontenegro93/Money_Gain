@@ -68,4 +68,19 @@ describe('Diária com margem fixa (FLAT)', () => {
     const c = createLoanWithProjection({ type: 'FIXED_INSTALLMENT', schedule: 'FLAT', method: 'DAILY', principalCents: 100000, ratePercent: 30, multaDiaPercent: 0, releaseDate: '2026-11-29', installmentsCount: 10 });
     expect(() => planPayment({ ...c.loan, allowAmortization: true }, c.installments, { type: 'AMORTIZACAO', amountCents: 10000, asOf: '2026-11-29' })).toThrow(/amortização/);
   });
+  it('arredondamento: nenhuma parcela fica com lucro negativo e as somas fecham (1001,00 em 3 × 333,67)', () => {
+    const f = flatSchedule(100100, 3, { installmentCents: 33367 });
+    expect(f.rows.every((r) => r.interest >= 0 && r.principal >= 0)).toBe(true);
+    expect(f.rows.reduce((s, r) => s + r.principal, 0)).toBe(100100);
+    expect(f.rows.reduce((s, r) => s + r.interest, 0)).toBe(1);
+    expect(f.rows.map((r) => r.principal + r.interest)).toEqual([33367, 33367, 33367]);
+    for (let p = 100; p < 400; p++)
+      for (let n = 1; n < 8; n++)
+        for (let m = 0; m < 5; m++) {
+          const r = flatSchedule(p, n, { marginPercent: m });
+          expect(r.rows.every((x) => x.interest >= 0 && x.principal >= 0)).toBe(true);
+          expect(r.rows.reduce((s, x) => s + x.principal, 0)).toBe(p);
+          expect(r.rows.reduce((s, x) => s + x.principal + x.interest, 0)).toBe(r.totalCents);
+        }
+  });
 });

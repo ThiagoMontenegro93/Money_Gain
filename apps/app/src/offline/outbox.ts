@@ -102,12 +102,20 @@ export async function setOutboxUser(id: string | null) {
   userId = id;
   items = [];
   if (id) {
+    let loaded: OutboxItem[] = [];
     try {
       const raw = await kvGet(PREFIX + id);
-      items = raw ? (JSON.parse(raw) as OutboxItem[]) : [];
+      const parsed = raw ? JSON.parse(raw) : [];
+      loaded = Array.isArray(parsed) ? (parsed as OutboxItem[]) : [];
     } catch {
-      items = [];
+      loaded = [];
     }
+    // trocou de usuário durante a leitura: não mistura as filas
+    if (userId !== id) return;
+    // algo enfileirado enquanto a fila salva era lida não pode sumir (nem sobrescrever a salva)
+    const added = items.filter((i) => !loaded.some((l) => l.id === i.id));
+    items = [...loaded, ...added];
+    if (added.length) await save();
   }
   emit();
   if (id && pendingCount()) startTimer();

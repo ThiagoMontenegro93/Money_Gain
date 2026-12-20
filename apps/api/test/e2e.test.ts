@@ -334,6 +334,12 @@ describe('regressões de segurança e concorrência', () => {
     const loans = await ok(carlos, 'GET', '/loans?status=ATIVO');
     const r = await call(carlos, 'POST', '/payments', { loanId: loans[0].id, type: 'JUROS', amountCents: 99999999, paidAt: today, comprovanteFileId: f.id });
     expect(r.status).toBe(400);
+    // nem anexar como selfie/documento do fiador na ficha para ganhar acesso ao arquivo
+    const cl = await ok(carlos, 'POST', '/clients', { form: fullForm({ fullName: 'Cliente Selfie Alheia' }) });
+    expect((await call(carlos, 'PUT', `/clients/${cl.id}`, { form: { selfieFileId: f.id } })).status).toBe(400);
+    expect((await call(carlos, 'PUT', `/clients/${cl.id}`, { form: { guarantorDocFileId: f.id } })).status).toBe(400);
+    expect((await call(carlos, 'POST', '/clients', { form: fullForm({ fullName: 'Cliente Selfie Alheia 2', selfieFileId: f.id }) })).status).toBe(400);
+    expect((await call(carlos, 'GET', `/files/${f.id}/url`)).status).toBe(404);
   });
 
   it('duplo clique gera só um recibo pendente', async () => {

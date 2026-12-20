@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
 import { errorMessage } from '../api/http';
 import { colors } from '../theme';
@@ -37,6 +37,8 @@ export function PromptModal({
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // Enter na senha (onSubmitEditing) também chama submit: não envia de novo enquanto o próprio pedido roda
+  const inFlight = useRef(false);
 
   useEffect(() => {
     if (visible) {
@@ -49,17 +51,20 @@ export function PromptModal({
   const submit = async () => {
     if (askPassword && !password) return setErr('Informe sua senha');
     if (askReason && reason.trim().length < 3) return setErr(`Informe o ${reasonLabel.toLowerCase()}`);
+    if (inFlight.current) return;
+    inFlight.current = true;
     setErr(null);
-    if (biometric) {
-      const b = await biometricCheck('Confirme sua identidade para aprovar');
-      if (!b.ok) return setErr('Verificação biométrica cancelada ou falhou');
-    }
     setBusy(true);
     try {
+      if (biometric) {
+        const b = await biometricCheck('Confirme sua identidade para aprovar');
+        if (!b.ok) return setErr('Verificação biométrica cancelada ou falhou');
+      }
       await onConfirm({ password, reason: reason.trim() });
     } catch (e) {
       setErr(errorMessage(e));
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   };

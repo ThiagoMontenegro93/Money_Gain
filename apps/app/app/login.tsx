@@ -38,6 +38,7 @@ export default function Login() {
   const showServerForm = SERVER_EDITABLE && (editing || needServer);
 
   const submit = async () => {
+    if (busy) return; // Enter na senha enquanto o login ainda roda
     if (showServerForm) return setErr('Salve o endereço do servidor antes de entrar');
     if (!email || !password) return setErr('Informe e-mail e senha');
     setBusy(true);

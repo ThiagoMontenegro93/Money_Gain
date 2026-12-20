@@ -152,7 +152,12 @@ describe('WhatsApp - varredura diária e fila', () => {
   });
 
   it('mensagem firme gera link wa.me e registra tentativa de cobrança', async () => {
-    const ruim = (await ok(owner, 'GET', '/clients?classificacao=RUIM')).items[0];
+    // outros testes também criam clientes RUIM: escolhe um que tenha fiador com telefone
+    let ruim: Json = null;
+    for (const c of (await ok(owner, 'GET', '/clients?classificacao=RUIM')).items) {
+      const d = await ok(owner, 'GET', `/clients/${c.id}`);
+      if (d.form.hasGuarantor && d.form.guarantorPhone) { ruim = c; break; }
+    }
     const m = await ok(owner, 'POST', `/clients/${ruim.id}/collection-message`, { target: 'CLIENTE' });
     expect(m.waLink).toMatch(/^https:\/\/wa\.me\/55\d{10,11}\?text=/);
     expect(m.text).toMatch(/cobrança formal/);
@@ -217,9 +222,12 @@ describe('Documentos (galeria 1)', () => {
 
 describe('Comprovantes enviados pelo cliente (galeria 2)', () => {
   it('anexar vincula automaticamente ao pagamento pendente; conferir marca CONFERIDO', async () => {
-    const ruim = (await ok(owner, 'GET', '/clients?classificacao=RUIM')).items[0];
-    const loans = await ok(owner, 'GET', `/loans?clientId=${ruim.id}&status=ATIVO`);
-    const loan = loans.find((l: Json) => l.type === 'INTEREST_ONLY');
+    // outros testes também criam clientes RUIM: escolhe um que tenha empréstimo de juros ativo
+    let ruim: Json = null, loan: Json = null;
+    for (const c of (await ok(owner, 'GET', '/clients?classificacao=RUIM')).items) {
+      loan = (await ok(owner, 'GET', `/loans?clientId=${c.id}&status=ATIVO`)).find((l: Json) => l.type === 'INTEREST_ONLY');
+      if (loan) { ruim = c; break; }
+    }
     const q = await ok(owner, 'GET', `/loans/${loan.id}/quote`);
     const p = await ok(owner, 'POST', '/payments', { loanId: loan.id, type: 'JUROS', amountCents: q.interestOnlyCents, paidAt: today });
     const f = await upload(owner, 'pix.pdf', 'application/pdf', Buffer.from('%PDF-1.4 comprovante'));
