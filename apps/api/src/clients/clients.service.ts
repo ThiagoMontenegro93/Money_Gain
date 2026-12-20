@@ -316,7 +316,8 @@ export class ClientsService {
     let fidelity = null;
     if (cl.classificacao === 'BOM') {
       const limitBase = cn(cl.creditLimit) ?? Math.max(0, ...loans.map((l) => l.principalCents));
-      const target = activeLoans.sort((a, b) => b.ratePercent - a.ratePercent)[0];
+      // margem fixa (diária / parcela acordada) não aceita desconto de taxa: só sugere nos empréstimos com juros
+      const target = activeLoans.filter((l) => l.schedule !== 'FLAT' && l.schedule !== 'AGREED').sort((a, b) => b.ratePercent - a.ratePercent)[0];
       const first = loans.map((l) => l.releaseDate).sort()[0];
       const months = first ? Math.max(0, Math.floor(diffDays(asOf, first) / 30)) : 0;
       const late = scoreDetail.late1to7 + scoreDetail.late8to30 + scoreDetail.lateOver30;
