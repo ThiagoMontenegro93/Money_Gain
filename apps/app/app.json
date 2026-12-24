@@ -2,7 +2,7 @@
   "expo": {
     "name": "LendControl Pro",
     "slug": "lendcontrol-pro",
-    "version": "6.9.0",
+    "version": "6.9.1",
     "scheme": "lendcontrol",
     "orientation": "default",
     "userInterfaceStyle": "dark",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "app.lendcontrol.pro",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0F172A"
